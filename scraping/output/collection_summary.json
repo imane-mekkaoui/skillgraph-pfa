@@ -1,0 +1,87 @@
+{
+  "collected_at": "2026-11-29T14:27:54.811959+00:00",
+  "actor": "agentX/all-jobs-scraper",
+  "platforms": [
+    "LinkedIn",
+    "Indeed",
+    "HelloWork",
+    "Bayt.com"
+  ],
+  "target_per_platform": 300,
+  "per_platform": {
+    "LinkedIn": 360,
+    "Indeed": 305,
+    "HelloWork": 316,
+    "Bayt.com": 23
+  },
+  "searches": [
+    {
+      "keyword": "développeur",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "commercial",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "comptable",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "infirmier",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "marketing",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "ingénieur",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "data",
+      "country": "France",
+      "location": "Paris"
+    },
+    {
+      "keyword": "développeur",
+      "country": "Morocco",
+      "location": "Casablanca"
+    },
+    {
+      "keyword": "commercial",
+      "country": "Morocco",
+      "location": "Casablanca"
+    },
+    {
+      "keyword": "comptable",
+      "country": "Morocco",
+      "location": "Casablanca"
+    }
+  ],
+  "total": 1049,
+  "train": 839,
+  "test": 210,
+  "preprocessing": {
+    "avant": 1049,
+    "apres": 1049,
+    "retires": {
+      "sans_titre": 0,
+      "sans_url": 0,
+      "description_trop_courte": 0
+    },
+    "descriptions_nettoyees": 708,
+    "sans_entreprise": 12,
+    "sans_date": 16,
+    "apres_dedoublonnage": 1049
+  },
+  "split": "prétraitement puis 80/20 aléatoire, graine 42",
+  "excluded": "Arbeitnow"
+}

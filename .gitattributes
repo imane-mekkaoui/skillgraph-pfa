@@ -1,0 +1,9 @@
+# Fins de ligne uniformes entre Windows et Mac/Linux
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.joblib binary
+*.npy binary
+*.pdf binary

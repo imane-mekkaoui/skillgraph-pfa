@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #1b2140;
+  --color-brand: #6d4aff;
+  --color-brand-soft: #f3efff;
+}
+
+body {
+  margin: 0;
+  color: var(--color-ink);
+  background: #fff;
+}

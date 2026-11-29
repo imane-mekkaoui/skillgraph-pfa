@@ -1,0 +1,614 @@
+{
+  "created_at": "2026-11-26T11:23:07.199744",
+  "evaluation_protocol": {
+    "profiles": 8,
+    "gold_occupations": "1 métier O*NET pertinent par CV (annotations.json)",
+    "metrics": [
+      "Precision@5",
+      "Precision@10",
+      "Recall@10",
+      "nDCG@10 (pertinence graduelle : métier exact=3, famille=2, grand groupe=1)",
+      "MRR (rang du métier or)"
+    ],
+    "limits": [
+      "Jugements incomplets : un seul métier or par profil, donc Precision@k est faible même si le bon métier est bien classé (max 1/k).",
+      "Recall@10 = 1 si le métier or est dans le top 10, sinon 0.",
+      "LogReg / Random Forest : 8 CV, leave-one-out, négatifs échantillonnés : expérience exploratoire.",
+      "O*NET est un référentiel US ; les CV de test sont fictifs."
+    ],
+    "best_method": "semantic",
+    "best_ndcg_at_10": 0.693
+  },
+  "method_comparison": [
+    {
+      "method": "jaccard",
+      "n_profiles": 8,
+      "precision_at_5": 0.075,
+      "precision_at_10": 0.0375,
+      "recall_at_10": 0.375,
+      "ndcg_at_10": 0.2987,
+      "mrr": 0.2812
+    },
+    {
+      "method": "tfidf",
+      "n_profiles": 8,
+      "precision_at_5": 0.125,
+      "precision_at_10": 0.075,
+      "recall_at_10": 0.75,
+      "ndcg_at_10": 0.5618,
+      "mrr": 0.5389
+    },
+    {
+      "method": "semantic",
+      "n_profiles": 8,
+      "precision_at_5": 0.15,
+      "precision_at_10": 0.0875,
+      "recall_at_10": 0.875,
+      "ndcg_at_10": 0.693,
+      "mrr": 0.6167
+    },
+    {
+      "method": "kmeans",
+      "n_profiles": 8,
+      "precision_at_5": 0.05,
+      "precision_at_10": 0.025,
+      "recall_at_10": 0.25,
+      "ndcg_at_10": 0.2315,
+      "mrr": 0.1562
+    },
+    {
+      "method": "hybrid",
+      "n_profiles": 8,
+      "precision_at_5": 0.1,
+      "precision_at_10": 0.075,
+      "recall_at_10": 0.75,
+      "ndcg_at_10": 0.5572,
+      "mrr": 0.4732
+    },
+    {
+      "method": "logreg",
+      "n_profiles": 8,
+      "precision_at_5": 0.075,
+      "precision_at_10": 0.05,
+      "recall_at_10": 0.5,
+      "ndcg_at_10": 0.3612,
+      "mrr": 0.3264
+    },
+    {
+      "method": "random_forest",
+      "n_profiles": 8,
+      "precision_at_5": 0.125,
+      "precision_at_10": 0.075,
+      "recall_at_10": 0.75,
+      "ndcg_at_10": 0.6045,
+      "mrr": 0.4292
+    }
+  ],
+  "job_evaluation": {
+    "n_profiles": 8,
+    "precision_at_5": 0.2,
+    "recall_at_5": 1.0,
+    "mrr": 1.0,
+    "note": "8 offres de test seulement : Precision@10 n'est pas calculée (moins de 10 items)."
+  },
+  "per_cv": {
+    "jaccard": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.3743,
+        "mrr": 0.25
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0728,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.6609,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.2448,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.6925,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.1893,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.1547,
+        "mrr": 0.0
+      }
+    ],
+    "tfidf": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8465,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.3425,
+        "mrr": 0.2
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7589,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8427,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.4748,
+        "mrr": 0.1111
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7229,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.243,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.2635,
+        "mrr": 0.0
+      }
+    ],
+    "semantic": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8557,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.6013,
+        "mrr": 0.5
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.9194,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8436,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.487,
+        "mrr": 0.1
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7779,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.688,
+        "mrr": 0.3333
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.3711,
+        "mrr": 0.0
+      }
+    ],
+    "kmeans": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.2201,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7565,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0327,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.581,
+        "mrr": 0.25
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0598,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0948,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.1073,
+        "mrr": 0.0
+      }
+    ],
+    "hybrid": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7649,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.2983,
+        "mrr": 0.1429
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8575,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.5414,
+        "mrr": 0.5
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.3069,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7006,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.5569,
+        "mrr": 0.1429
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.4309,
+        "mrr": 0.0
+      }
+    ],
+    "logreg": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.4913,
+        "mrr": 0.5
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.0753,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.7437,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.2856,
+        "mrr": 0.1111
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.2283,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.6925,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.1619,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.2107,
+        "mrr": 0.0
+      }
+    ],
+    "random_forest": [
+      {
+        "filename": "cv_test_accountant.txt",
+        "gold": "13-2011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8748,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_civil_engineer.txt",
+        "gold": "17-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.4972,
+        "mrr": 0.3333
+      },
+      {
+        "filename": "cv_test_data_scientist.txt",
+        "gold": "15-2051.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.82,
+        "mrr": 0.5
+      },
+      {
+        "filename": "cv_test_lawyer.txt",
+        "gold": "23-1011.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8692,
+        "mrr": 1.0
+      },
+      {
+        "filename": "cv_test_nurse.txt",
+        "gold": "29-1141.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.3664,
+        "mrr": 0.0
+      },
+      {
+        "filename": "cv_test_project_manager.txt",
+        "gold": "13-1082.00",
+        "precision_at_5": 0.2,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.5509,
+        "mrr": 0.5
+      },
+      {
+        "filename": "cv_test_software_developer.txt",
+        "gold": "15-1252.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.1,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.4865,
+        "mrr": 0.1
+      },
+      {
+        "filename": "cv_test_teacher.txt",
+        "gold": "25-2031.00",
+        "precision_at_5": 0.0,
+        "precision_at_10": 0.0,
+        "recall_at_10": 0.0,
+        "ndcg_at_10": 0.3711,
+        "mrr": 0.0
+      }
+    ]
+  }
+}

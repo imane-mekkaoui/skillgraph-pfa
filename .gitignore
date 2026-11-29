@@ -1,0 +1,47 @@
+# ---- Secrets et configuration locale (ne jamais partager) ----
+.env
+.env.*
+!.env.example
+docker_config.json
+
+# ---- Données personnelles : CV réels, sorties d'extraction, photos ----
+cv_processing/input/
+cv_processing/output/
+matching/output/matches_*.json
+cv_processing/**/*.pdf
+cv_processing/**/*.docx
+cv_processing/**/*.jpg
+cv_processing/**/*.png
+
+# ---- Jeux de données bruts (volumineux, re-téléchargeables) ----
+# Les versions nettoyées et consolidées (dataset_projetPFA_cleaned/, dataset_projetPFA_consolidated/)
+# sont versionnées : l'application en a besoin.
+dataset_projetPFA/
+
+# ---- Dépendances et environnements ----
+venv/
+.venv/
+env/
+frontend/node_modules/
+
+# ---- Caches et builds ----
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# ---- Journaux et fichiers temporaires ----
+logs/
+*.log
+tmp_*.py
+tmp_*.cjs
+*.tmp
+.DS_Store
+Thumbs.db
+
+# ---- Éditeurs ----
+.idea/
+.vscode/
+.cursor/

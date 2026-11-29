@@ -1,0 +1,11 @@
+{
+  "jobs_train": 839,
+  "jobs_test": 210,
+  "train_profiles": 1984,
+  "valid_profiles": 497,
+  "train_rows": 1664576,
+  "train_positive": 73804,
+  "validation_top5_same_category": 0.3984,
+  "evaluation": "top 5 des annonces de jobs_test.json, comparé à la famille du CV de validation",
+  "model": "C:\\Users\\dell\\Documents\\projet_pfa\\matching\\models\\supervised_jobs.joblib"
+}

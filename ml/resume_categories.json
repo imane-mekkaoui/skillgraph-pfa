@@ -1,0 +1,30 @@
+{
+  "source": "dataset_projetPFA/Resume.csv",
+  "note": "Une catégorie du fichier correspond à un seul métier O*NET. Le libellé du dataset mélange parfois plusieurs métiers.",
+  "categories": {
+    "ACCOUNTANT": {"onet_soc_code": "13-2011.00", "title": "Accountants and Auditors"},
+    "ADVOCATE": {"onet_soc_code": "23-1011.00", "title": "Lawyers"},
+    "AGRICULTURE": {"onet_soc_code": "11-9013.00", "title": "Farmers, Ranchers, and Other Agricultural Managers"},
+    "APPAREL": {"onet_soc_code": "27-1022.00", "title": "Fashion Designers"},
+    "ARTS": {"onet_soc_code": "27-1013.00", "title": "Fine Artists, Including Painters, Sculptors, and Illustrators"},
+    "AUTOMOBILE": {"onet_soc_code": "49-3023.00", "title": "Automotive Service Technicians and Mechanics"},
+    "AVIATION": {"onet_soc_code": "53-2011.00", "title": "Airline Pilots, Copilots, and Flight Engineers"},
+    "BANKING": {"onet_soc_code": "13-2072.00", "title": "Loan Officers"},
+    "BPO": {"onet_soc_code": "43-4051.00", "title": "Customer Service Representatives"},
+    "BUSINESS-DEVELOPMENT": {"onet_soc_code": "11-2022.00", "title": "Sales Managers"},
+    "CHEF": {"onet_soc_code": "35-1011.00", "title": "Chefs and Head Cooks"},
+    "CONSTRUCTION": {"onet_soc_code": "11-9021.00", "title": "Construction Managers"},
+    "CONSULTANT": {"onet_soc_code": "13-1111.00", "title": "Management Analysts"},
+    "DESIGNER": {"onet_soc_code": "27-1024.00", "title": "Graphic Designers"},
+    "DIGITAL-MEDIA": {"onet_soc_code": "13-1161.00", "title": "Market Research Analysts and Marketing Specialists"},
+    "ENGINEERING": {"onet_soc_code": "17-2141.00", "title": "Mechanical Engineers"},
+    "FINANCE": {"onet_soc_code": "13-2051.00", "title": "Financial and Investment Analysts"},
+    "FITNESS": {"onet_soc_code": "39-9031.00", "title": "Exercise Trainers and Group Fitness Instructors"},
+    "HEALTHCARE": {"onet_soc_code": "29-1141.00", "title": "Registered Nurses"},
+    "HR": {"onet_soc_code": "13-1071.00", "title": "Human Resources Specialists"},
+    "INFORMATION-TECHNOLOGY": {"onet_soc_code": "15-1252.00", "title": "Software Developers"},
+    "PUBLIC-RELATIONS": {"onet_soc_code": "27-3031.00", "title": "Public Relations Specialists"},
+    "SALES": {"onet_soc_code": "41-4012.00", "title": "Sales Representatives, Wholesale and Manufacturing, Except Technical and Scientific Products"},
+    "TEACHER": {"onet_soc_code": "25-2031.00", "title": "Secondary School Teachers, Except Special and Career/Technical Education"}
+  }
+}

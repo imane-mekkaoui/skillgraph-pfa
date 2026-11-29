@@ -1,0 +1,468 @@
+{
+  "skills": [
+    {
+      "canonical": "Python",
+      "aliases": ["python", "python3", "py"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Java",
+      "aliases": ["java"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "JavaScript",
+      "aliases": ["javascript", "js", "ecmascript"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "TypeScript",
+      "aliases": ["typescript", "ts"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "C++",
+      "aliases": ["c++", "cpp", "cplusplus"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "C#",
+      "aliases": ["c#", "csharp", "c sharp"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "SQL",
+      "aliases": ["sql", "postgresql", "postgres", "mysql", "t-sql"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.A.1.e"]
+    },
+    {
+      "canonical": "NoSQL",
+      "aliases": ["nosql", "mongodb", "mongo", "cassandra", "dynamodb"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Machine Learning",
+      "aliases": ["machine learning", "ml", "apprentissage automatique", "predictive modeling", "modeles predictifs"],
+      "skill_type": "hard_skill",
+      "onet": ["2.A.1.f", "2.A.1.e", "2.B.3.e"]
+    },
+    {
+      "canonical": "Deep Learning",
+      "aliases": ["deep learning", "apprentissage profond", "neural networks", "reseaux de neurones"],
+      "skill_type": "hard_skill",
+      "onet": ["2.A.1.f", "2.B.3.e"]
+    },
+    {
+      "canonical": "NLP",
+      "aliases": ["nlp", "natural language processing", "traitement du langage naturel"],
+      "skill_type": "hard_skill",
+      "onet": ["2.A.1.f", "2.B.3.e"]
+    },
+    {
+      "canonical": "Data Science",
+      "aliases": ["data science", "data scientist", "science des donnees"],
+      "skill_type": "hard_skill",
+      "onet": ["2.A.1.e", "2.A.1.f", "2.A.2.a"]
+    },
+    {
+      "canonical": "Data Analysis",
+      "aliases": ["data analysis", "data analyst", "analyse de donnees", "data analytics"],
+      "skill_type": "hard_skill",
+      "onet": ["2.A.1.e", "2.A.2.a"]
+    },
+    {
+      "canonical": "TensorFlow",
+      "aliases": ["tensorflow", "tf"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.A.1.f"]
+    },
+    {
+      "canonical": "PyTorch",
+      "aliases": ["pytorch", "torch"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.A.1.f"]
+    },
+    {
+      "canonical": "Keras",
+      "aliases": ["keras"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Scikit-learn",
+      "aliases": ["scikit-learn", "sklearn", "scikit learn"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.A.1.f"]
+    },
+    {
+      "canonical": "Pandas",
+      "aliases": ["pandas"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "NumPy",
+      "aliases": ["numpy"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.A.1.e"]
+    },
+    {
+      "canonical": "Docker",
+      "aliases": ["docker"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.B.3.d"]
+    },
+    {
+      "canonical": "Kubernetes",
+      "aliases": ["kubernetes", "k8s"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.B.4.g"]
+    },
+    {
+      "canonical": "AWS",
+      "aliases": ["aws", "amazon web services"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.B.3.b"]
+    },
+    {
+      "canonical": "Azure",
+      "aliases": ["azure", "microsoft azure"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.B.3.b"]
+    },
+    {
+      "canonical": "GCP",
+      "aliases": ["gcp", "google cloud", "google cloud platform"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e", "2.B.3.b"]
+    },
+    {
+      "canonical": "React",
+      "aliases": ["react", "react.js", "reactjs"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Angular",
+      "aliases": ["angular", "angularjs"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Vue",
+      "aliases": ["vue", "vue.js", "vuejs"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Node.js",
+      "aliases": ["node.js", "nodejs", "node"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Django",
+      "aliases": ["django"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Flask",
+      "aliases": ["flask"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "FastAPI",
+      "aliases": ["fastapi"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Git",
+      "aliases": ["git"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "REST APIs",
+      "aliases": ["rest apis", "rest api", "restful", "restful apis"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.3.e", "2.B.3.a"]
+    },
+    {
+      "canonical": "Agile",
+      "aliases": ["agile", "methodologie agile"],
+      "skill_type": "soft_skill",
+      "onet": ["2.B.1.b", "2.B.5.a"]
+    },
+    {
+      "canonical": "Scrum",
+      "aliases": ["scrum"],
+      "skill_type": "soft_skill",
+      "onet": ["2.B.1.b", "2.B.5.d"]
+    },
+    {
+      "canonical": "Project Management",
+      "aliases": ["project management", "project manager", "gestion de projet", "pmp"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.5.d", "2.B.5.a", "2.B.5.b"]
+    },
+    {
+      "canonical": "Leadership",
+      "aliases": ["leadership", "led teams", "team lead"],
+      "skill_type": "soft_skill",
+      "onet": ["2.B.5.d", "2.B.1.b"]
+    },
+    {
+      "canonical": "Communication",
+      "aliases": ["communication", "communication skills"],
+      "skill_type": "soft_skill",
+      "onet": ["2.A.1.d", "2.A.1.c", "2.A.1.b"]
+    },
+    {
+      "canonical": "Teamwork",
+      "aliases": ["teamwork", "team work", "cross-functional", "collaboration", "travail en equipe"],
+      "skill_type": "soft_skill",
+      "onet": ["2.B.1.b"]
+    },
+    {
+      "canonical": "Problem Solving",
+      "aliases": ["problem solving", "problem-solving", "resolution de problemes"],
+      "skill_type": "soft_skill",
+      "onet": ["2.B.2.i", "2.A.2.a"]
+    },
+    {
+      "canonical": "Risk Management",
+      "aliases": ["risk management", "gestion des risques"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.4.e", "2.B.4.h"]
+    },
+    {
+      "canonical": "Budget Planning",
+      "aliases": ["budget planning", "budget", "within budget"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.5.b"]
+    },
+    {
+      "canonical": "JIRA",
+      "aliases": ["jira"],
+      "skill_type": "tool",
+      "onet": ["2.B.5.a"]
+    },
+    {
+      "canonical": "Microsoft Project",
+      "aliases": ["microsoft project", "ms project"],
+      "skill_type": "tool",
+      "onet": ["2.B.5.a"]
+    },
+    {
+      "canonical": "CI/CD",
+      "aliases": ["ci/cd", "cicd", "continuous integration", "continuous delivery"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.3.e", "2.B.3.d"]
+    },
+    {
+      "canonical": "Express",
+      "aliases": ["express", "express.js", "expressjs"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Matplotlib",
+      "aliases": ["matplotlib"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    },
+    {
+      "canonical": "Seaborn",
+      "aliases": ["seaborn"],
+      "skill_type": "tool",
+      "onet": ["2.B.3.e"]
+    }
+  ],
+  "domain_skills": [
+    {
+      "canonical": "Accounting",
+      "aliases": ["accounting", "comptabilite", "comptable", "ifrs", "bookkeeping"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.c"]
+    },
+    {
+      "canonical": "Finance",
+      "aliases": ["finance", "financial analysis", "analyse financiere", "banking", "banque"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.c"]
+    },
+    {
+      "canonical": "Marketing",
+      "aliases": ["marketing", "digital marketing", "seo", "sem", "publicite", "branding"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.d"]
+    },
+    {
+      "canonical": "Sales",
+      "aliases": ["sales", "vente", "business development", "prospection", "crm"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.d"]
+    },
+    {
+      "canonical": "Customer Service",
+      "aliases": ["customer service", "service client", "accueil", "customer support"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.e"]
+    },
+    {
+      "canonical": "Human Resources",
+      "aliases": ["human resources", "ressources humaines", "recrutement", "talent acquisition", "rh"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.f"]
+    },
+    {
+      "canonical": "Administration",
+      "aliases": ["administration", "office management", "gestion administrative", "secretariat"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.1.a", "2.C.1.b"]
+    },
+    {
+      "canonical": "Supply Chain",
+      "aliases": ["supply chain", "logistique", "logistics", "procurement", "achats"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.10", "2.C.2.a"]
+    },
+    {
+      "canonical": "Quality Control",
+      "aliases": ["quality control", "controle qualite", "iso 9001", "qa", "quality assurance"],
+      "skill_type": "hard_skill",
+      "onet": ["2.B.3.m", "2.C.2.a"]
+    },
+    {
+      "canonical": "Food Production",
+      "aliases": ["food production", "restauration", "cuisine", "haccp", "culinary"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.2.b"]
+    },
+    {
+      "canonical": "Construction",
+      "aliases": ["construction", "btp", "genie civil", "civil engineering", "chantier"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.3.d"]
+    },
+    {
+      "canonical": "AutoCAD",
+      "aliases": ["autocad", "cad", "revit", "solidworks"],
+      "skill_type": "tool",
+      "onet": ["2.C.3.c", "2.C.3.d"]
+    },
+    {
+      "canonical": "Mechanical Maintenance",
+      "aliases": ["maintenance", "maintenance industrielle", "electromecanique", "mecanique"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.3.e", "2.B.3.j"]
+    },
+    {
+      "canonical": "Nursing",
+      "aliases": ["nursing", "nurse", "soins infirmiers", "infirmier", "infirmiere"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.5.a"]
+    },
+    {
+      "canonical": "Healthcare",
+      "aliases": ["healthcare", "sante", "patient care", "soins", "clinical"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.5.a", "2.C.5.b"]
+    },
+    {
+      "canonical": "Pharmacy",
+      "aliases": ["pharmacy", "pharmacie", "pharmacien", "pharmaceutique"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.5.a"]
+    },
+    {
+      "canonical": "Psychology",
+      "aliases": ["psychology", "psychologie", "counseling", "therapie"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.4.e", "2.C.5.b"]
+    },
+    {
+      "canonical": "Teaching",
+      "aliases": ["teaching", "enseignement", "pedagogie", "professor", "teacher", "formateur"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.6", "2.B.1.e"]
+    },
+    {
+      "canonical": "Law",
+      "aliases": ["law", "droit", "legal", "juridique", "avocat", "litigation"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.8.b"]
+    },
+    {
+      "canonical": "Public Safety",
+      "aliases": ["public safety", "securite", "hse", "health and safety", "prevention des risques"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.8.a"]
+    },
+    {
+      "canonical": "Journalism",
+      "aliases": ["journalism", "journalisme", "media", "presse", "redaction"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.9.b"]
+    },
+    {
+      "canonical": "Graphic Design",
+      "aliases": ["graphic design", "graphisme", "photoshop", "illustrator", "figma", "ui ux", "ui/ux"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.3.c", "2.C.7.c"]
+    },
+    {
+      "canonical": "Excel",
+      "aliases": ["excel", "microsoft excel", "tableur"],
+      "skill_type": "tool",
+      "onet": ["2.E.1.k"]
+    },
+    {
+      "canonical": "SAP",
+      "aliases": ["sap", "erp"],
+      "skill_type": "tool",
+      "onet": ["2.C.1.a"]
+    },
+    {
+      "canonical": "Salesforce",
+      "aliases": ["salesforce"],
+      "skill_type": "tool",
+      "onet": ["2.C.1.d"]
+    },
+    {
+      "canonical": "Chemistry",
+      "aliases": ["chemistry", "chimie", "laboratory", "laboratoire"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.4.c"]
+    },
+    {
+      "canonical": "Biology",
+      "aliases": ["biology", "biologie"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.4.d"]
+    },
+    {
+      "canonical": "Physics",
+      "aliases": ["physics", "physique"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.4.b"]
+    },
+    {
+      "canonical": "Statistics",
+      "aliases": ["statistics", "statistiques", "statistique"],
+      "skill_type": "knowledge",
+      "onet": ["2.C.4.a"]
+    }
+  ]
+}
