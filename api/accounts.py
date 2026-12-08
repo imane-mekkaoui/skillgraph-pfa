@@ -54,6 +54,14 @@ def init_db() -> None:
                     onet_skills_json TEXT NOT NULL DEFAULT '[]',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+                CREATE TABLE IF NOT EXISTS external_cvs (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    filename TEXT,
+                    full_text TEXT NOT NULL,
+                    skills_json TEXT NOT NULL DEFAULT '[]',
+                    onet_skills_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
                 CREATE TABLE IF NOT EXISTS pending_cvs (
                     id TEXT PRIMARY KEY,
                     filename TEXT,
@@ -287,6 +295,68 @@ def latest_cv(user_id: int) -> dict | None:
         "email": (email_row or {}).get("email") or "",
         "phone": "",
     }
+
+
+def save_external_cv(user_id: int, cv: dict) -> None:
+    """CV déposé dans la page des offres : un seul par compte, il remplace le précédent.
+
+    Il n'est jamais écrit dans `member_cvs` : le profil et le CV du profil ne bougent pas.
+    """
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO external_cvs (user_id, filename, full_text, skills_json, onet_skills_json)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    filename = EXCLUDED.filename,
+                    full_text = EXCLUDED.full_text,
+                    skills_json = EXCLUDED.skills_json,
+                    onet_skills_json = EXCLUDED.onet_skills_json,
+                    created_at = NOW()
+                """,
+                (
+                    user_id,
+                    cv.get("filename") or "",
+                    cv.get("full_text") or "",
+                    json.dumps(cv.get("skills") or [], ensure_ascii=False),
+                    json.dumps(cv.get("onet_skills") or [], ensure_ascii=False),
+                ),
+            )
+        conn.commit()
+
+
+def external_cv(user_id: int) -> dict | None:
+    """CV déposé dans la page des offres, ou None s'il est vide."""
+    with connect() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                "SELECT filename, full_text, skills_json, onet_skills_json FROM external_cvs WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+    if row is None or not (row["full_text"] or "").strip():
+        return None
+    return {
+        "filename": row["filename"] or "",
+        "full_text": row["full_text"] or "",
+        "skills": json.loads(row["skills_json"] or "[]"),
+        "onet_skills": json.loads(row["onet_skills_json"] or "[]"),
+        "email": "",
+        "phone": "",
+    }
+
+
+def clear_external_cv(user_id: int) -> None:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM external_cvs WHERE user_id = %s", (user_id,))
+        conn.commit()
+
+
+def active_cv(user_id: int) -> dict | None:
+    """CV des offres et du scraping : le CV déposé dans la page des offres s'il y en a un, sinon le CV du profil."""
+    return external_cv(user_id) or latest_cv(user_id)
 
 
 def _profile_document(user_id: int) -> dict:

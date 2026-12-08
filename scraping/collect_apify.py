@@ -264,7 +264,11 @@ def _write_split(offers: list[dict], searches: list[dict], max_results: int) -> 
     return unique
 
 
-def collect(searches: list[dict] | None = None, max_results: int = 300) -> list[dict]:
+def collect(
+    searches: list[dict] | None = None,
+    max_results: int = 300,
+    force: bool = False,
+) -> list[dict]:
     load_dotenv(ROOT / ".env")
     token = os.environ.get("APIFY_API_TOKEN")
     if not token:
@@ -276,7 +280,8 @@ def collect(searches: list[dict] | None = None, max_results: int = 300) -> list[
     print(f"annonces déjà enregistrées: {len(offers)}", flush=True)
     for search in searches or SEARCHES:
         counts = platform_counts(dedupe(_without_arbeitnow(offers)))
-        missing = [name for name in PLATFORMS if counts.get(name, 0) < max_results]
+        # force=True : on relance même si le catalogue est déjà plein (démarrage de l'app).
+        missing = list(PLATFORMS) if force else [name for name in PLATFORMS if counts.get(name, 0) < max_results]
         if not missing:
             print("chaque site a atteint 300 annonces", flush=True)
             break
@@ -317,6 +322,18 @@ def collect(searches: list[dict] | None = None, max_results: int = 300) -> list[
                 offers.append(offer)
         offers = _write_split(offers, searches or SEARCHES, max_results)
     return _write_split(offers, searches or SEARCHES, max_results)
+
+
+def refresh_on_startup(max_results: int = 50) -> list[dict]:
+    """Relance les recherches principales Apify et fusionne avec le catalogue existant.
+
+    Prévu pour le démarrage de l'API : volume limité pour limiter le temps et les crédits.
+    """
+    print(
+        f"Catalogue Apify : mise à jour au démarrage ({len(SEARCHES)} recherches, max {max_results}/site)…",
+        flush=True,
+    )
+    return collect(SEARCHES, max_results=max_results, force=True)
 
 
 if __name__ == "__main__":

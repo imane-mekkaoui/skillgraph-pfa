@@ -10,7 +10,8 @@ export default defineConfig({
       "/cv": "http://127.0.0.1:8000",
       "/health": "http://127.0.0.1:8000",
       "/jobs": "http://127.0.0.1:8000",
-      "/offers": { target: "http://127.0.0.1:8000", timeout: 180000, proxyTimeout: 180000 },
+      // Assez long pour la fenêtre de connexion (5 min) puis la lecture des annonces.
+      "/offers": { target: "http://127.0.0.1:8000", timeout: 600000, proxyTimeout: 600000 },
       "/profile": "http://127.0.0.1:8000",
       "/auth": "http://127.0.0.1:8000",
     },

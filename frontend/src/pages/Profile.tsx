@@ -153,6 +153,7 @@ export default function Profile() {
       }
       apply({ ...EMPTY, ...payload, skills: payload.skills || [], experiences: payload.experiences || [], education: payload.education || [] });
       setEditing(false);
+      window.dispatchEvent(new Event("jobmatch-cv-changed"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de joindre l'API.");
     } finally {

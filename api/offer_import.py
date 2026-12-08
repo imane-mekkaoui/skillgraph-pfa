@@ -24,6 +24,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
+from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
@@ -36,6 +37,25 @@ SITE_LIMIT = 20
 BROWSER_LIMIT = 10
 FIRECRAWL_PAGES = 8
 BROWSER_TIMEOUT_MS = 25000
+LOGIN_WAIT_SECONDS = 300
+# Profil du navigateur (cookies de connexion) : local à ta machine, jamais committé.
+PROFILE_DIR = Path(__file__).resolve().parent.parent / ".browser_profile"
+# Dossier stable des navigateurs Playwright (hors cache temporaire Cursor).
+STABLE_BROWSERS = Path(os.environ.get("LOCALAPPDATA") or "") / "ms-playwright"
+
+
+def _use_stable_browsers_path() -> None:
+    """Évite le cache temporaire Cursor : Chromium y disparaît et force une réinstallation."""
+    current = (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").replace("\\", "/").lower()
+    if not current:
+        return
+    unstable = "cursor-sandbox-cache" in current or "/temp/" in current or "/tmp/" in current
+    if not unstable:
+        return
+    if STABLE_BROWSERS.exists():
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(STABLE_BROWSERS)
+    else:
+        os.environ.pop("PLAYWRIGHT_BROWSERS_PATH", None)
 LISTING_LINKS = 8
 MAX_CANDIDATES = 30
 CRAWL_WORKERS = 5
@@ -362,6 +382,19 @@ LOGIN_TITLE = re.compile(
 )
 
 
+BLOCKED_TITLE = re.compile(
+    r"blocked|access denied|forbidden|just a moment|attention required|captcha|accès refusé|acces refuse|"
+    r"could not be satisfied|request blocked|\b403\b",
+    re.IGNORECASE,
+)
+
+
+def _blocked_title(markup: str) -> bool:
+    """Page de refus ou de contrôle anti-robot, d'après son titre seulement (le reste du HTML est trop variable)."""
+    title = BeautifulSoup(markup, "html.parser").title
+    return bool(title and BLOCKED_TITLE.search(title.get_text()))
+
+
 def _blocked(page: dict) -> bool:
     """Page d'erreur, de connexion ou de contrôle anti-robot prise pour une annonce."""
     if LOGIN_TITLE.search(page["title"]):
@@ -402,7 +435,7 @@ def read_offer(link: str) -> dict:
 # --- Lecture d'un site entier -------------------------------------------------------------
 
 JOB_PATH = re.compile(
-    r"(job|jobs|offre|offres|emploi|emplois|annonce|career|careers|carriere|carrieres|vacanc|recrut|poste|"
+    r"(job|jobs|offre|offres|emploi|emplois|annonce|besoin|career|careers|carriere|carrieres|vacanc|recrut|poste|"
     r"position|opening|stelle|vacature)",
     re.IGNORECASE,
 )
@@ -413,6 +446,7 @@ SKIP_PATH = re.compile(
 )
 LISTING_WORDS = {"job", "jobs", "offre", "offres", "emploi", "emplois", "career", "careers", "search", "annonces"}
 JOB_ID_QUERY = re.compile(r"[?&](jk|jobid|job_id|jid|id)=\w{6,}", re.IGNORECASE)
+REFERENCE_PATH = re.compile(r"/[A-Za-z]{2,6}-\d{4}-\d{3,}(/|$)")
 JOB_WORDS = re.compile(
     r"postuler|candidat|poste|profil|mission|responsabilit|requirements|apply|qualifications|salaire|salary|"
     r"\bcdi\b|\bcdd\b|stage|exp[ée]rience",
@@ -458,9 +492,17 @@ def candidate_links(hrefs, base_url: str, limit: int = MAX_CANDIDATES, relaxed: 
             score += 2
         if re.search(r"/(jobs?|offres?|emplois?|viewjob|job-detail|offre-emploi)/[^/]{6,}", parsed.path, re.IGNORECASE):
             score += 3  # /jobs/<annonce> : plus probable qu'une page de ville ou de rubrique
+        if re.search(r"/companies/[^/]+/jobs/[^/?#]{6,}", parsed.path, re.IGNORECASE):
+            score += 4  # Welcome to the Jungle : /companies/<entreprise>/jobs/<slug>
         if JOB_ID_QUERY.search(target):
             score += 2
-        if relaxed and not (re.search(r"\d{5,}", target) or (len(last) >= 20 and last.count("-") >= 2)):
+        if REFERENCE_PATH.search(parsed.path):
+            score += 3  # référence d'annonce du type BES-2026-1234567
+        # WTTJ utilise souvent des tirets bas (slug_ville) : on les accepte en mode assoupli.
+        if relaxed and not (
+            re.search(r"\d{5,}", target)
+            or (len(last) >= 15 and (last.count("-") >= 2 or "_" in last))
+        ):
             score = 0
         if last.lower() in LISTING_WORDS:
             score = 0
@@ -538,19 +580,28 @@ def _single_offer(page: dict, url: str, markup: str | None = None) -> bool:
 class Renderer:
     """Chromium sans interface. Les requêtes vers des adresses non publiques sont bloquées."""
 
-    def __init__(self) -> None:
+    def __init__(self, headed: bool = False) -> None:
+        self._headed = headed  # True : fenêtre visible, pour que l'utilisateur se connecte
         self._pw = None
         self._browser = None
         self._context = None
+        self._page = None  # onglet connecté (fenêtre visible), réutilisé pour la lecture
+        self.last_state: dict = {}  # dernière page vue pendant la connexion (adresse, titre)
         self._hosts: dict[str, bool] = {}
 
     def __enter__(self) -> "Renderer":
         from playwright.sync_api import sync_playwright
 
+        _use_stable_browsers_path()
         self._pw = sync_playwright().start()
         try:
-            self._browser = self._pw.chromium.launch(headless=True)
-            self._context = self._browser.new_context(locale="fr-FR")
+            # Profil persistant : une connexion faite une fois reste valable pour les lectures suivantes.
+            PROFILE_DIR.mkdir(exist_ok=True)
+            self._context = self._pw.chromium.launch_persistent_context(
+                user_data_dir=str(PROFILE_DIR),
+                headless=not self._headed,
+                locale="fr-FR",
+            )
             self._context.route("**/*", self._guard)
         except Exception:
             self.__exit__(None, None, None)
@@ -568,7 +619,7 @@ class Renderer:
                     closer()
             except Exception:
                 pass
-        self._pw = self._browser = self._context = None
+        self._pw = self._browser = self._context = self._page = None
 
     def _guard(self, route) -> None:
         url = route.request.url
@@ -590,27 +641,137 @@ class Renderer:
         else:
             route.abort()
 
+    def hide_window(self) -> None:
+        """Réduit la fenêtre visible en icône, sans la fermer : la session de connexion reste active."""
+        if self._page is None:
+            return
+        try:
+            client = self._context.new_cdp_session(self._page)
+            window = client.send("Browser.getWindowForTarget")
+            client.send(
+                "Browser.setWindowBounds",
+                {"windowId": window["windowId"], "bounds": {"windowState": "minimized"}},
+            )
+        except Exception:  # la lecture continue même si la fenêtre reste visible
+            pass
+
     def get(self, url: str) -> tuple[str, str]:
-        page = self._context.new_page()
+        # Après une connexion, on réutilise l'onglet connecté : sinon chaque annonce ouvrait une nouvelle fenêtre.
+        reuse = self._page is not None and not self._page.is_closed()
+        page = self._page if reuse else self._context.new_page()
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=BROWSER_TIMEOUT_MS)
-            try:
-                page.wait_for_load_state("networkidle", timeout=6000)
-            except Exception:
-                pass
+            _settle(page)
             page.mouse.wheel(0, 4000)  # déclenche les listes qui se chargent au défilement
             page.wait_for_timeout(700)
             return page.url, page.content()
         finally:
-            page.close()
+            if not reuse:
+                page.close()
+
+    def read_listing(self, url: str) -> tuple[str, str]:
+        """Relit la liste déjà ouverte après connexion : scroll + attente des cartes, sans perdre la session."""
+        page = self._page
+        if page is None or page.is_closed():
+            return self.get(url)
+        current_path = urlparse(page.url).path.rstrip("/")
+        target_path = urlparse(url).path.rstrip("/")
+        if current_path != target_path:
+            page.goto(url, wait_until="domcontentloaded", timeout=BROWSER_TIMEOUT_MS)
+        _settle(page)
+        for _ in range(8):
+            page.mouse.wheel(0, 2800)
+            page.wait_for_timeout(500)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll("
+                "'a[href*=\"/jobs/\"], a[href*=\"/offres/\"], a[href*=\"/emploi\"]').length > 0",
+                timeout=15000,
+            )
+        except Exception:
+            pass
+        page.wait_for_timeout(500)
+        return page.url, page.content()
+
+    def job_hrefs(self) -> list[str]:
+        """Tous les liens visibles (Playwright résout les href relatifs, utile pour les apps React)."""
+        if self._page is None or self._page.is_closed():
+            return []
+        try:
+            return self._page.eval_on_selector_all(
+                "a[href]",
+                "els => els.map(e => e.href).filter(Boolean)",
+            )
+        except Exception:
+            return []
+
+    def wait_for_sign_in(self, url: str, timeout: int = LOGIN_WAIT_SECONDS) -> bool:
+        """Ouvre `url` dans la fenêtre visible et attend que l'utilisateur se connecte lui-même.
+
+        L'application ne saisit ni identifiant ni mot de passe. Elle regarde seulement si la
+        page de connexion a disparu. Retourne False si la fenêtre est fermée ou si le délai est dépassé.
+        """
+        page = self._context.new_page()
+        self._page = page  # gardée ouverte : la lecture qui suit se fait dans cet onglet
+        page.goto(url, wait_until="domcontentloaded", timeout=BROWSER_TIMEOUT_MS)
+        deadline = time.monotonic() + timeout
+        stable = 0  # observations consécutives « hors connexion » : une redirection ne doit pas compter
+        while time.monotonic() < deadline:
+            time.sleep(2)
+            if page.is_closed():
+                return False
+            try:
+                _settle(page)
+                markup = page.content()
+                address = page.url
+            except Exception:  # page en cours de redirection
+                stable = 0
+                continue
+            self.last_state = {"url": address, "title": _page_title(markup), "login": _login_wall(markup)}
+            if _blocked_title(markup):
+                raise OfferImportError(
+                    "Le site refuse le navigateur utilisé par l'application (page d'accès refusé). "
+                    "L'application ne contourne pas cette protection. Colle le texte d'une annonce à la place."
+                )
+            if _login_wall(markup) or LOGIN_ADDRESS.search(address):
+                stable = 0
+                continue
+            stable += 1
+            if stable >= 2:
+                return True
+        return False
 
 
-def _open_renderer() -> Renderer | None:
+LOGIN_ADDRESS = re.compile(r"sign[-_]?in|log[-_]?in|authenticat|connexion|connect", re.IGNORECASE)
+
+
+def _page_title(markup: str) -> str:
+    soup = BeautifulSoup(markup, "html.parser")
+    return soup.title.get_text(strip=True) if soup.title else ""
+
+
+def _settle(page) -> None:
+    """Attend la fin du chargement et des écrans « Chargement en cours… »."""
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)
+    except Exception:
+        pass
+    try:
+        page.wait_for_function(
+            "() => !/chargement en cours|loading/i.test(document.body ? document.body.innerText : '')",
+            timeout=8000,
+        )
+    except Exception:
+        pass
+
+
+
+def _open_renderer(headed: bool = False) -> Renderer | None:
     try:
         import playwright.sync_api  # noqa: F401
     except ImportError:
         return None
-    return Renderer()
+    return Renderer(headed=headed)
 
 
 # --- Parcours d'un site ---------------------------------------------------------------------
@@ -667,12 +828,54 @@ def _crawl(links: list[str], reader, limit: int, parallel: bool = True) -> list[
     return pages
 
 
-def _scan(url: str, fetch, robots: RobotFileParser | None, limit: int, parallel: bool) -> tuple[list[dict], int, str]:
+LOGIN_HINT = re.compile(
+    r"connex|connect|reconnect|sign[\s-]?in|log[\s-]?in|login|authentif|mot de passe|password|identifiant",
+    re.IGNORECASE,
+)
+
+
+def _login_wall(markup: str) -> bool:
+    """Page de connexion : un champ mot de passe, et des mots de connexion dans le titre, le H1 ou le formulaire.
+
+    Valable pour n'importe quel site : le texte du formulaire compte autant que le titre.
+    """
+    soup = BeautifulSoup(markup, "html.parser")
+    password = soup.find("input", attrs={"type": "password"})
+    if password is None:
+        return False
+    heading = soup.find("h1")
+    title = soup.title.get_text() if soup.title else ""
+    # Le texte du formulaire peut être plusieurs niveaux au-dessus du champ (sites à composants).
+    form_text = ""
+    node = password.parent
+    for _ in range(5):
+        if node is None or node.name == "body":
+            break
+        if LOGIN_HINT.search(node.get_text(" ", strip=True)):
+            form_text = node.get_text(" ", strip=True)
+            break
+        node = node.parent
+    return bool(LOGIN_HINT.search(f"{title} {heading.get_text() if heading else ''} {form_text}"))
+
+
+def _scan(
+    url: str,
+    fetch,
+    robots: RobotFileParser | None,
+    limit: int,
+    parallel: bool,
+    seen: list | None = None,
+    errors: list | None = None,
+) -> tuple[list[dict], int, str]:
     """Une passe avec une méthode de lecture : annonces structurées, liens d'annonces, puis page seule."""
     try:
         final_url, markup = fetch(url)
-    except Exception:
+    except Exception as exc:
+        if errors is not None:
+            errors.append(str(exc))
         return [], 0, url
+    if seen is not None:
+        seen.append(markup)
     soup = BeautifulSoup(markup, "html.parser")
     postings = [_page_from_posting(posting, final_url) for posting in _job_postings(soup)]
     pages = [item for item in postings if item["title"] and len(item["description"]) >= 40]
@@ -726,6 +929,72 @@ def _firecrawl_pass(url: str, robots: RobotFileParser | None, limit: int) -> tup
     return pages, len(links) or len(pages)
 
 
+# Une seule fenêtre de connexion à la fois : sinon chaque nouvelle demande en ouvre une autre.
+_LOGIN_WINDOW = threading.Lock()
+
+
+def _read_after_sign_in(url: str, robots: RobotFileParser | None, limit: int) -> tuple[list[dict], int, str]:
+    """Fenêtre visible : l'utilisateur se connecte, puis les annonces sont lues dans la même session."""
+    if not _LOGIN_WINDOW.acquire(blocking=False):
+        raise OfferImportError(
+            "Une fenêtre de connexion est déjà ouverte. Termine la connexion dans cette fenêtre "
+            "(ou ferme-la) avant de relancer le scraping."
+        )
+    try:
+        renderer = _open_renderer(headed=True)
+        if renderer is None:
+            raise OfferImportError(
+                "Ce site demande une connexion, mais le navigateur Playwright n'est pas installé "
+                "(voir requirements.txt). Colle le lien d'une annonce publique en attendant."
+            )
+        try:
+            with renderer as browser:
+                if not browser.wait_for_sign_in(url):
+                    raise OfferImportError(
+                        "Connexion non terminée : la fenêtre a été fermée, ou la connexion n'a pas été "
+                        f"faite dans les {LOGIN_WAIT_SECONDS // 60} minutes. Relance le scraping pour réessayer."
+                    )
+                browser.hide_window()  # connecté : la lecture se fait sans fenêtre visible
+                seen_after: list[str] = []
+                budget = min(limit, BROWSER_LIMIT)
+                # La liste est déjà chargée dans l'onglet : on scroll et on attend les cartes (WTTJ/React).
+                final_url, markup = browser.read_listing(url)
+                seen_after.append(markup)
+                hrefs = list(browser.job_hrefs()) or re.findall(r"""href=["']([^"']+)""", markup)
+                links = candidate_links(hrefs, final_url)
+                if not links:
+                    links = candidate_links(hrefs, final_url, relaxed=True)
+                pages = _crawl(
+                    links,
+                    lambda link: _read_detail(link, robots, browser.get),
+                    budget,
+                    False,
+                )
+                if not pages:
+                    pages, found, final_url = _scan(
+                        url, browser.get, robots, budget, False, seen_after
+                    )
+                else:
+                    found = len(links)
+                if not pages:
+                    last = seen_after[-1] if seen_after else ""
+                    raise OfferImportError(
+                        "Connexion faite, mais aucune annonce n'a été trouvée sur la page après connexion "
+                        f"(adresse lue : {final_url} ; titre : « {_page_title(last)} »). "
+                        "Vérifie que la liste des offres s'affiche bien, puis relance le scraping."
+                    )
+                return pages, found, final_url
+        except OfferImportError:
+            raise
+        except Exception as exc:
+            raise OfferImportError(
+                "Impossible d'ouvrir la fenêtre de connexion (navigateur Playwright). "
+                "Vérifie que Chromium est installé : python -m playwright install chromium."
+            ) from exc
+    finally:
+        _LOGIN_WINDOW.release()
+
+
 def read_site(link: str, limit: int = SITE_LIMIT) -> dict:
     """Annonces trouvées à partir du lien d'un site ou d'une page de résultats.
 
@@ -734,13 +1003,22 @@ def read_site(link: str, limit: int = SITE_LIMIT) -> dict:
     """
     url = normalize_url(link)
     check_public(url)
+    from api.apify_sites import apify_site_for  # import tardif : évite un cycle
+
+    apify_site = apify_site_for(url)
+    if apify_site is not None:
+        # Site connu d'un acteur Apify (ex. Indeed bloque la lecture directe) : on passe par l'acteur.
+        pages = apify_site.read(url, limit)
+        return {"site": _site(url), "links_found": len(pages), "pages": pages, "method": apify_site.label}
     robots = _robots(url)
     if not _allowed(robots, url):
         raise OfferImportError("Ce site interdit la lecture automatique de cette page (robots.txt).")
 
     tried: list[str] = []
+    seen: list[str] = []
     method = "lecture directe"
-    pages, found, final_url = _scan(url, _download, robots, limit, True)
+    errors: list[str] = []
+    pages, found, final_url = _scan(url, _download, robots, limit, True, seen, errors)
     tried.append("lecture directe")
 
     if not pages:
@@ -750,7 +1028,9 @@ def read_site(link: str, limit: int = SITE_LIMIT) -> dict:
         else:
             try:
                 with renderer as browser:
-                    pages, found, final_url = _scan(url, browser.get, robots, min(limit, BROWSER_LIMIT), False)
+                    pages, found, final_url = _scan(
+                        url, browser.get, robots, min(limit, BROWSER_LIMIT), False, seen
+                    )
                 method = "navigateur Playwright"
                 tried.append("navigateur Playwright")
             except Exception:
@@ -763,6 +1043,28 @@ def read_site(link: str, limit: int = SITE_LIMIT) -> dict:
             tried.append("Firecrawl")
         else:
             tried.append("Firecrawl non configuré")
+
+    login_seen = any(_login_wall(markup) for markup in seen)
+    blocked_seen = any(_blocked_title(markup) for markup in seen)
+    if not pages and (login_seen or (blocked_seen and _open_renderer(headed=True) is not None)):
+        # Lien privé, ou page de blocage du navigateur sans fenêtre : une fenêtre visible peut afficher
+        # la page de connexion (WTTJ). L'utilisateur se connecte, puis la lecture continue.
+        tried.append("connexion dans le navigateur")
+        pages, found, final_url = _read_after_sign_in(url, robots, limit)
+        method = "navigateur Playwright (après connexion)"
+
+    if not pages and any("429" in error for error in errors):
+        raise OfferImportError(
+            "Le site limite le nombre de requêtes (trop de tentatives récentes). "
+            "Attends quelques minutes avant de réessayer."
+        )
+
+    if not pages and any(_blocked_title(markup) for markup in seen):
+        raise OfferImportError(
+            "Ce site bloque la lecture automatique (accès refusé ou page de contrôle anti-robot). "
+            "L'application ne contourne pas ces protections. Colle le texte d'une annonce à la place, "
+            "ou utilise un site qui autorise la lecture."
+        )
 
     if not pages:
         raise OfferImportError(

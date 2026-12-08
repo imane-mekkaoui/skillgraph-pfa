@@ -45,3 +45,6 @@ Thumbs.db
 .idea/
 .vscode/
 .cursor/
+
+# Profil du navigateur (cookies de connexion) : jamais partagé
+.browser_profile/

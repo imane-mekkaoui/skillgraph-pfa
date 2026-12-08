@@ -57,13 +57,16 @@ export default function Dashboard() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [moreCareers, setMoreCareers] = useState(false);
+  // CV qui a servi au classement ; "external" = CV à part, à la place de celui du profil.
+  const [usedCv, setUsedCv] = useState<{ filename: string; external: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const name = displayName();
 
   const loadResults = useCallback(() => {
     setLoading(true);
     setError("");
-    return fetch("/cv/results?top_occupations=10&top_jobs=30", { headers: authHeaders() })
+    // Accueil n'affiche que 3 offres : inutile d'en classer 30 (lent).
+    return fetch("/cv/results?top_occupations=10&top_jobs=6", { headers: authHeaders() })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) {
@@ -72,6 +75,7 @@ export default function Dashboard() {
         setReady(Boolean(payload.ready));
         setOccupations(payload.occupations || []);
         setOffers(payload.jobs || []);
+        setUsedCv(payload.cv || null);
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
@@ -98,6 +102,49 @@ export default function Dashboard() {
         throw new Error(payload.detail || "Le CV n'a pas pu être lu.");
       }
       await loadResults();
+      window.dispatchEvent(new Event("jobmatch-cv-changed"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de joindre l'API.");
+      setLoading(false);
+    }
+  }
+
+  async function backToProfileCv() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/offers/external-cv", { method: "DELETE", headers: authHeaders() });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(payload.detail || "Le CV du profil n'a pas pu être rétabli.");
+      }
+      await loadResults();
+      window.dispatchEvent(new Event("jobmatch-cv-changed"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de joindre l'API.");
+      setLoading(false);
+    }
+  }
+
+  // CV à part : il sert au match, au scraping et aux métiers. Le profil et son CV ne sont pas modifiés.
+  async function onOtherCv(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setLoading(true);
+    setError("");
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      const response = await fetch("/offers/external-cv", { method: "POST", headers: authHeaders(), body });
+      const payload = (await response.json().catch(() => ({}))) as { detail?: string };
+      if (!response.ok) {
+        throw new Error(payload.detail || "Le CV n'a pas pu être lu.");
+      }
+      await loadResults();
+      window.dispatchEvent(new Event("jobmatch-cv-changed"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de joindre l'API.");
       setLoading(false);
@@ -120,10 +167,19 @@ export default function Dashboard() {
             <h1 className="text-4xl font-semibold tracking-tight text-ink">Bonjour {name} 👋</h1>
             <p className="mt-2 text-slate-500">Découvrez les opportunités qui correspondent à votre profil.</p>
             {loading ? <p className="mt-3 text-sm font-medium text-brand">Classement en cours…</p> : null}
+            {usedCv?.external ? (
+              <p className="mt-3 text-sm text-slate-600">
+                Métiers calculés avec ton CV à part : <strong>{usedCv.filename}</strong>. Les offres restent
+                matchées au CV du profil.{" "}
+                <button type="button" className="font-semibold text-brand hover:underline" onClick={() => void backToProfileCv()} disabled={loading}>
+                  Revenir au CV du profil
+                </button>
+              </p>
+            ) : null}
             {ready ? (
               <label className="mt-4 inline-flex cursor-pointer text-sm font-semibold text-brand">
-                Déposer un autre CV
-                <input className="hidden" type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" onChange={onCv} disabled={loading} />
+                Déposer un autre CV (métiers seulement)
+                <input className="hidden" type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain" onChange={onOtherCv} disabled={loading} />
               </label>
             ) : null}
           </div>
@@ -155,9 +211,13 @@ export default function Dashboard() {
           ) : null}
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleCareers.map((career) => (
-              <CareerCard key={career.title} title={career.title} match={percent(career.score)} />
-            ))}
+            {loading
+              ? [0, 1, 2].map((slot) => (
+                  <div key={`career-skel-${slot}`} className="h-28 animate-pulse rounded-2xl bg-white/80 shadow-[0_8px_24px_rgba(55,35,110,0.04)]" />
+                ))
+              : visibleCareers.map((career) => (
+                  <CareerCard key={career.title} title={career.title} match={percent(career.score)} />
+                ))}
           </div>
           {ready && careers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Aucun métier pour cette recherche.</p> : null}
         </section>
@@ -172,9 +232,13 @@ export default function Dashboard() {
             </Link>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {offers.slice(0, 3).map((offer) => (
-              <JobCard key={`${offer.title}-${offer.company}`} offer={toOffer(offer)} />
-            ))}
+            {loading
+              ? [0, 1, 2].map((slot) => (
+                  <div key={`offer-skel-${slot}`} className="h-40 animate-pulse rounded-2xl bg-white/80 shadow-[0_8px_24px_rgba(55,35,110,0.04)]" />
+                ))
+              : offers.slice(0, 3).map((offer) => (
+                  <JobCard key={`${offer.title}-${offer.company}`} offer={toOffer(offer)} />
+                ))}
           </div>
           {ready && offers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Aucune offre pour le moment.</p> : null}
           {!loading && !ready && !error ? <p className="text-sm text-slate-500">Dépose un CV pour classer les offres.</p> : null}

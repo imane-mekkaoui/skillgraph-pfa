@@ -172,6 +172,203 @@ def _skill_set(record: dict) -> List[str]:
     return [name for name in dict.fromkeys(names) if name]
 
 
+def _specific_skills(skills: Sequence[str]) -> List[str]:
+    """Compétences assez précises pour compter dans le matching (hors soft / O*NET larges)."""
+    return [skill for skill in skills if skill and skill.lower() not in GENERIC_SKILLS]
+
+
+# Compétences / connaissances trop larges : soft skills, admin et domaines O*NET
+# qui matchent presque n'importe quelle annonce et faussent le score.
+GENERIC_SKILLS = {
+    "communication",
+    "speaking",
+    "writing",
+    "active listening",
+    "reading comprehension",
+    "critical thinking",
+    "complex problem solving",
+    "problem solving",
+    "coordination",
+    "teamwork",
+    "leadership",
+    "social perceptiveness",
+    "time management",
+    "monitoring",
+    "learning strategies",
+    "active learning",
+    "judgment and decision making",
+    "service orientation",
+    "instructing",
+    "persuasion",
+    "negotiation",
+    "administration",
+    "administrative",
+    "administration and management",
+    "management of personnel resources",
+    "customer service",
+    "customer and personal service",
+    "education and training",
+    "teaching",
+    "public safety",
+    "public safety and security",
+    "building and construction",
+    "construction",
+    "fine arts",
+    "design",
+    "mechanical",
+    "equipment maintenance",
+    "mechanical maintenance",
+    "physics",
+    "healthcare",
+    "medicine and dentistry",
+    "therapy and counseling",
+    "mathematics",
+    "science",
+    "programming",
+    "technology design",
+    "computers and electronics",
+    "engineering and technology",
+    "installation",
+    "operations analysis",
+    "systems analysis",
+    "systems evaluation",
+    "quality control analysis",
+    "troubleshooting",
+    "equipment selection",
+    "operations monitoring",
+}
+# Mots du titre trop génériques pour juger du métier.
+TITLE_STOP = {
+    "developpeur",
+    "developer",
+    "analyste",
+    "analyst",
+    "programmeur",
+    "programmer",
+    "ingenieur",
+    "engineer",
+    "consultant",
+    "consultante",
+    "senior",
+    "junior",
+    "confirme",
+    "confirmé",
+    "expert",
+    "lead",
+    "manager",
+    "stage",
+    "stagiaire",
+    "alternance",
+    "freelance",
+    "cdi",
+    "cdd",
+    "temps",
+    "plein",
+    "h",
+    "f",
+    "hf",
+    "h/f",
+    "m/f",
+    "f/h",
+    "m",
+    "w",
+    "sur",
+    "paris",
+    "casablanca",
+    "france",
+    "maroc",
+    "remote",
+    "mois",
+    "etude",
+    "etudes",
+    "fin",
+    "core",
+    "platform",
+    "plateforme",
+    "team",
+    "equipe",
+}
+# Équivalences FR/EN : « Data Scientist » doit matcher un CV qui dit « Data Science ».
+TITLE_EQUIV = {
+    "scientist": {"science", "scientist", "scientifique"},
+    "science": {"science", "scientist", "scientifique"},
+    "scientifique": {"science", "scientist", "scientifique"},
+    "engineer": {"engineer", "ingenieur", "engineering", "ingenierie"},
+    "ingenieur": {"engineer", "ingenieur", "engineering", "ingenierie"},
+    "engineering": {"engineer", "ingenieur", "engineering", "ingenierie"},
+    "ingenierie": {"engineer", "ingenieur", "engineering", "ingenierie"},
+    "developer": {"developer", "developpeur", "dev"},
+    "developpeur": {"developer", "developpeur", "dev"},
+    "analyst": {"analyst", "analyste", "analysis", "analyse"},
+    "analyste": {"analyst", "analyste", "analysis", "analyse"},
+    "analysis": {"analyst", "analyste", "analysis", "analyse"},
+    "analyse": {"analyst", "analyste", "analysis", "analyse"},
+}
+# Part maximale du score retirée quand les compétences spécifiques de l'annonce manquent au CV.
+GAP_WEIGHT = 0.5
+# En dessous de ce nombre de compétences spécifiques, on croise aussi avec le titre.
+SPARSE_TECH = 3
+
+
+def _title_token_hit(token: str, have: set[str]) -> bool:
+    if token in have:
+        return True
+    return bool(set(TITLE_EQUIV.get(token, ())) & have)
+
+
+def _cv_title_bag(cv_text: str) -> set[str]:
+    """Jetons du CV + équivalents (science ↔ scientist, etc.)."""
+    have = set(tokenize(cv_text or ""))
+    expanded = set(have)
+    for token in list(have):
+        expanded.update(TITLE_EQUIV.get(token, ()))
+    # Compétences listées collent aussi au titre (« Data Science » dans skills).
+    return expanded
+
+
+def title_overlap_score(cv_text: str, title: str) -> float:
+    """Part des mots du titre présents dans le CV (avec synonymes FR/EN)."""
+    title_tokens = set(tokenize(title or ""))
+    if not title_tokens:
+        return 0.0
+    have = _cv_title_bag(cv_text)
+    return sum(1 for token in title_tokens if _title_token_hit(token, have)) / len(title_tokens)
+
+
+def title_factor(cv_text: str, title: str) -> float:
+    """1 si les mots distinctifs du titre apparaissent dans le CV, 0.5 s'ils sont tous absents."""
+    tokens = [token for token in tokenize(title or "") if token not in TITLE_STOP and len(token) > 2]
+    if not tokens:
+        return 1.0
+    have = _cv_title_bag(cv_text)
+    covered = sum(1 for token in tokens if _title_token_hit(token, have))
+    return 0.5 + 0.5 * (covered / len(tokens))
+
+
+def gap_factor(
+    cv_skills: Sequence[str],
+    target_skills: Sequence[str],
+    cv_text: str = "",
+    title: str = "",
+) -> float:
+    """Coefficient appliqué au score : baisse si les compétences/outils spécifiques manquent, ou si le titre ne colle pas."""
+    tech = _specific_skills(target_skills)
+    have = {skill.lower() for skill in _specific_skills(cv_skills)}
+    if tech:
+        missing = sum(1 for skill in tech if skill.lower() not in have)
+        skill_part = 1.0 - GAP_WEIGHT * missing / len(tech)
+    else:
+        # Annonce sans outil détecté : on se fie au titre (sinon on laisserait passer un AS400 via SQL seul).
+        skill_part = title_factor(cv_text, title) if title else 0.5
+    tech_set = {skill.lower() for skill in tech}
+    # Soft skills seuls (Teamwork, Healthcare…) ne doivent pas sauver un match hors sujet.
+    if title and not (have & tech_set):
+        return skill_part * title_factor(cv_text, title)
+    if title and len(tech) < SPARSE_TECH:
+        return skill_part * title_factor(cv_text, title)
+    return skill_part
+
+
 def _cv_key(filename: str) -> Optional[str]:
     stem = Path(filename).stem.lower()
     for key in GOLD_OCCUPATIONS:
@@ -276,8 +473,8 @@ class MatchingEngine:
     def _explain(self, cv_skills: Sequence[str], target_skills: Sequence[str]) -> dict:
         cv_set = {skill.lower(): skill for skill in cv_skills}
         target_set = {skill.lower(): skill for skill in target_skills}
-        common = [cv_set[key] for key in cv_set.keys() & target_set.keys()]
-        missing = [target_set[key] for key in target_set.keys() - cv_set.keys()]
+        common = [cv_set[key] for key in cv_set.keys() & target_set.keys() if key not in GENERIC_SKILLS]
+        missing = [target_set[key] for key in target_set.keys() - cv_set.keys() if key not in GENERIC_SKILLS]
         extra = [cv_set[key] for key in cv_set.keys() - target_set.keys()]
         return {
             "common_skills": common[:12],
@@ -309,8 +506,8 @@ class MatchingEngine:
         semantic_score: float,
     ) -> List[float]:
         occupation = self.occupations[occupation_index]
-        target_skills = _skill_set(occupation)
-        cv_set = {s.lower() for s in cv_skills}
+        target_skills = _specific_skills(_skill_set(occupation))
+        cv_set = {s.lower() for s in _specific_skills(cv_skills)}
         target_set = {s.lower() for s in target_skills}
         title_tokens = set(tokenize(occupation["title"]))
         cv_tokens = set(tokenize(cv_text))
@@ -327,6 +524,7 @@ class MatchingEngine:
     def score_occupations(self, cv: dict) -> List[dict]:
         cv_text = cv.get("full_text") or " ".join(cv.get("skills") or [])
         cv_skills = _skill_set(cv)
+        cv_specific = _specific_skills(cv_skills)
         query_tfidf = self.tfidf.transform([cv_text])
         tfidf_scores = cosine_similarity(query_tfidf, self.occupation_tfidf).ravel()
         semantic_scores = cosine_similarity(self.semantic.encode_query(cv_text), self.semantic.doc_matrix).ravel()
@@ -338,7 +536,7 @@ class MatchingEngine:
         scored = []
         for index, occupation in enumerate(self.occupations):
             target_skills = _skill_set(occupation)
-            jaccard_score = jaccard(cv_skills, target_skills)
+            jaccard_score = jaccard(cv_specific, _specific_skills(target_skills))
             tfidf_score = float(tfidf_scores[index])
             semantic_score = float(semantic_scores[index])
             kmeans_score = 1.0 - (float(cluster_distances[index]) / max_dist)
@@ -401,10 +599,11 @@ class MatchingEngine:
             )
         return slim
 
-    def match_jobs(self, cv: dict, top_jobs: int = 5) -> List[dict]:
+    def match_jobs(self, cv: dict, top_jobs: int = 5, candidate_cap: Optional[int] = 220) -> List[dict]:
+        """Classe les offres. Par défaut, ne peaufine que les meilleures candidates (accueil rapide)."""
         cv_text = cv.get("full_text") or " ".join(cv.get("skills") or [])
         cv_skills = _skill_set(cv)
-        cv_tokens = set(tokenize(cv_text))
+        cv_specific = _specific_skills(cv_skills)
         query_tfidf = self.tfidf.transform([cv_text])
         ranked_jobs = []
         if not self.jobs or self.job_tfidf is None:
@@ -413,16 +612,28 @@ class MatchingEngine:
         job_semantic_scores = cosine_similarity(
             self.job_semantic.encode_query(cv_text), self.job_semantic.doc_matrix
         ).ravel()
+        # Préfiltre cheap : évite Jaccard/gap/RF sur les 1200+ offres à chaque visite Accueil.
+        cheap = 0.55 * job_semantic_scores + 0.45 * job_tfidf_scores
+        if candidate_cap is None or candidate_cap >= len(self.jobs):
+            candidate_indices = list(range(len(self.jobs)))
+        else:
+            cap = max(int(candidate_cap), int(top_jobs))
+            candidate_indices = np.argsort(-cheap)[:cap].tolist()
         feature_rows = []
         explanations = []
         hybrids = []
-        for index, job in enumerate(self.jobs):
+        factors = []
+        jaccards = []
+        for index in candidate_indices:
+            job = self.jobs[index]
             target_skills = _skill_set(job)
-            jaccard_score = jaccard(cv_skills, target_skills)
-            title_tokens = set(tokenize(job.get("title") or ""))
-            title_overlap = (len(title_tokens & cv_tokens) / len(title_tokens)) if title_tokens else 0.0
-            cv_set = {skill.lower() for skill in cv_skills}
-            target_set = {skill.lower() for skill in target_skills}
+            target_specific = _specific_skills(target_skills)
+            factors.append(gap_factor(cv_skills, target_skills, cv_text, job.get("title") or ""))
+            jaccard_score = jaccard(cv_specific, target_specific)
+            jaccards.append(jaccard_score)
+            title_overlap = title_overlap_score(cv_text, job.get("title") or "")
+            cv_set = {skill.lower() for skill in cv_specific}
+            target_set = {skill.lower() for skill in target_specific}
             feature_rows.append(
                 [
                     jaccard_score,
@@ -442,9 +653,10 @@ class MatchingEngine:
             explanations.append(self._explain(cv_skills, target_skills))
         if self.job_forest is not None and feature_rows:
             hybrids = self.job_forest.predict_proba(np.asarray(feature_rows, dtype=float))[:, 1].tolist()
-        for index, job in enumerate(self.jobs):
-            hybrid = float(hybrids[index])
-            explanation = explanations[index]
+        for row, index in enumerate(candidate_indices):
+            job = self.jobs[index]
+            hybrid = float(hybrids[row]) * factors[row]
+            explanation = explanations[row]
             ranked_jobs.append(
                 {
                     "id": job.get("id"),
@@ -463,7 +675,7 @@ class MatchingEngine:
                     "source": job.get("source") or "",
                     "scraped_at": job.get("scraped_at") or "",
                     "score": round(hybrid, 4),
-                    "jaccard": round(jaccard_score, 4),
+                    "jaccard": round(jaccards[row], 4),
                     "tfidf_cosine": round(float(job_tfidf_scores[index]), 4),
                     "semantic": round(float(job_semantic_scores[index]), 4),
                     "conditions": job.get("conditions")
@@ -486,16 +698,16 @@ class MatchingEngine:
         cv_text = cv.get("full_text") or " ".join(cv.get("skills") or [])
         cv_skills = _skill_set(cv)
         target_skills = _skill_set(job)
-        jaccard_score = jaccard(cv_skills, target_skills)
+        cv_specific = _specific_skills(cv_skills)
+        target_specific = _specific_skills(target_skills)
+        jaccard_score = jaccard(cv_specific, target_specific)
         tfidf_score = float(cosine_similarity(self.tfidf.transform([cv_text]), self.tfidf.transform([job["text"]]))[0, 0])
         semantic_score = float(
             cosine_similarity(self.semantic.encode_query(cv_text), self.semantic.encode_query(job["text"]))[0, 0]
         )
-        title_tokens = set(tokenize(job.get("title") or ""))
-        cv_tokens = set(tokenize(cv_text))
-        title_overlap = (len(title_tokens & cv_tokens) / len(title_tokens)) if title_tokens else 0.0
-        cv_set = {skill.lower() for skill in cv_skills}
-        target_set = {skill.lower() for skill in target_skills}
+        title_overlap = title_overlap_score(cv_text, job.get("title") or "")
+        cv_set = {skill.lower() for skill in cv_specific}
+        target_set = {skill.lower() for skill in target_specific}
         shared = float(len(cv_set & target_set))
         missing = float(len(target_set - cv_set))
         features = [[jaccard_score, tfidf_score, semantic_score, shared, missing, title_overlap]]
@@ -503,6 +715,7 @@ class MatchingEngine:
             hybrid = float(self.job_forest.predict_proba(np.asarray(features, dtype=float))[0, 1])
         else:
             hybrid = 0.35 * jaccard_score + 0.25 * tfidf_score + 0.20 * semantic_score + 0.20 * title_overlap
+        hybrid *= gap_factor(cv_skills, target_skills, cv_text, job.get("title") or "")
         return {
             "id": job.get("id") or "offre-collee",
             "title": job.get("title"),

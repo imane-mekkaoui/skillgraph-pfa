@@ -95,7 +95,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(module, "_robots", lambda url: None)
     monkeypatch.setattr(module, "page_links_from_firecrawl", lambda url: [])
     monkeypatch.setattr(module, "page_from_firecrawl", lambda url: None)
-    monkeypatch.setattr(module, "_open_renderer", lambda: None)
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: None)
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
 
     def fake_download(url):
@@ -214,7 +214,7 @@ def test_read_site_uses_browser_when_page_needs_javascript(offline, monkeypatch)
         "https://acme.test/jobs/ml-engineer-67890": detail("ML Engineer"),
     }
     browser = FakeBrowser(rendered)
-    monkeypatch.setattr(module, "_open_renderer", lambda: browser)
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: browser)
     result = module.read_site("https://acme.test/jobs")
     assert result["method"] == "navigateur Playwright"
     assert sorted(item["title"] for item in result["pages"]) == ["Data Scientist", "ML Engineer"]
@@ -291,7 +291,7 @@ def test_block_page_is_not_taken_for_an_offer(offline):
         + "You don't have permission to access this resource on this server. " * 3
         + "</p></main></body></html>"
     )
-    with pytest.raises(OfferImportError, match="Aucune annonce"):
+    with pytest.raises(OfferImportError, match="bloque la lecture automatique"):
         read_site("https://acme.test/jobs")
 
 
@@ -324,6 +324,85 @@ def test_structured_offers_win_over_plain_pages(offline):
     assert [item["title"] for item in result["pages"]] == ["Data Scientist"]
 
 
+LOGIN_PAGE = (
+    "<html><head><title>Reconnectez-vous — ITW</title></head><body><h1>Reconnectez-vous</h1>"
+    "<form><input type='email'><input type='password'></form></body></html>"
+)
+
+
+class FakeSignInBrowser(FakeBrowser):
+    """Fenêtre visible simulée : la page de connexion devient la liste d'annonces si l'utilisateur se connecte."""
+
+    def __init__(self, pages, sign_in_ok, after_sign_in):
+        super().__init__(pages)
+        self.sign_in_ok = sign_in_ok
+        self.after_sign_in = after_sign_in
+        self.listing_url = None
+
+    def wait_for_sign_in(self, url, timeout=0):
+        if self.sign_in_ok:
+            self.pages.update(self.after_sign_in)
+            self.listing_url = url
+        return self.sign_in_ok
+
+    def hide_window(self):
+        self.hidden = True
+
+    def read_listing(self, url):
+        return self.get(url)
+
+    def job_hrefs(self):
+        # Les fausses pages mettent les liens dans le HTML : _read_after_sign_in retombe sur candidate_links.
+        return []
+
+
+def test_login_page_without_browser_gets_a_clear_message(offline, monkeypatch):
+    import api.offer_import as module
+
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: None)
+    offline["https://acme.test/intelli-besoins/feed"] = LOGIN_PAGE
+    with pytest.raises(OfferImportError, match="demande une connexion"):
+        module.read_site("https://acme.test/intelli-besoins/feed")
+
+
+def test_private_listing_opens_window_then_reads_after_sign_in(offline, monkeypatch):
+    import api.offer_import as module
+
+    url = "https://acme.test/jobs"
+    offline[url] = LOGIN_PAGE
+    after = {
+        url: listing("/jobs/data-scientist-12345"),
+        "https://acme.test/jobs/data-scientist-12345": detail("Data Scientist"),
+    }
+    browser = FakeSignInBrowser({url: LOGIN_PAGE}, True, after)
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: browser)
+    result = module.read_site(url)
+    assert result["method"] == "navigateur Playwright (après connexion)"
+    assert [item["title"] for item in result["pages"]] == ["Data Scientist"]
+
+
+def test_sign_in_not_finished_gives_a_clear_message(offline, monkeypatch):
+    import api.offer_import as module
+
+    url = "https://acme.test/jobs"
+    offline[url] = LOGIN_PAGE
+    browser = FakeSignInBrowser({url: LOGIN_PAGE}, False, {})
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: browser)
+    with pytest.raises(OfferImportError, match="Connexion non terminée"):
+        module.read_site(url)
+
+
+def test_form_in_header_is_not_a_login_wall(offline):
+    from api.offer_import import read_site
+
+    offline["https://acme.test/jobs"] = (
+        "<html><head><title>Acme</title></head><body><header><form><input type='password'></form></header>"
+        "<h1>Acme</h1><p>Bienvenue</p></body></html>"
+    )
+    with pytest.raises(OfferImportError, match="Aucune annonce"):
+        read_site("https://acme.test/jobs")
+
+
 def test_read_site_respects_robots(offline, monkeypatch):
     import api.offer_import as module
     from urllib.robotparser import RobotFileParser
@@ -340,3 +419,73 @@ def test_normalize_url():
     assert normalize_url(" example.com/job ") == "https://example.com/job"
     with pytest.raises(OfferImportError):
         normalize_url("not a link")
+
+
+def test_reference_links_of_a_private_feed_are_candidates():
+    from api.offer_import import candidate_links
+
+    hrefs = [
+        "/intelli-besoins/besoins/BES-2026-6385833",
+        "/intelli-besoins/besoins/BES-2026-6385833",
+        "/intelli-besoins/cooptations",
+        "/intelli-besoins/marche",
+        "https://www.itwplateforme.com/legal/privacy",
+    ]
+    links = candidate_links(hrefs, "https://besoins.itwplateforme.com/intelli-besoins/feed")
+    assert links == ["https://besoins.itwplateforme.com/intelli-besoins/besoins/BES-2026-6385833"]
+
+
+def test_welcometothejungle_company_job_links_are_candidates():
+    from api.offer_import import candidate_links
+
+    hrefs = [
+        "/fr/companies/allphins/jobs/data-scientist-h-f-core-platform-stage-6-mois_paris",
+        "/fr/jobs-matches",
+        "/fr/companies/allphins",
+    ]
+    links = candidate_links(hrefs, "https://www.welcometothejungle.com/fr/jobs-matches")
+    assert links == [
+        "https://www.welcometothejungle.com/fr/companies/allphins/jobs/"
+        "data-scientist-h-f-core-platform-stage-6-mois_paris"
+    ]
+
+
+def test_blocked_site_gets_a_clear_message(offline):
+    from api.offer_import import read_site
+
+    offline["https://acme.test/jobs"] = (
+        "<html><head><title>Blocked - Indeed.com</title></head><body>Access denied</body></html>"
+    )
+    with pytest.raises(OfferImportError, match="bloque la lecture automatique"):
+        read_site("https://acme.test/jobs")
+
+
+def test_login_form_is_detected_on_any_site_from_its_labels():
+    from api.offer_import import _login_wall
+
+    assert _login_wall("<html><body><main><label>Identifiant</label><input type='text'><label>Mot de passe</label><input type='password'></main></body></html>")
+    assert _login_wall("<html><body><form><p>Se connecter à votre espace</p><input type='password'></form></body></html>")
+    assert not _login_wall("<html><body><header><form><input type='password'></form></header><h1>Acme</h1></body></html>")
+    assert not _login_wall("<html><body><h1>Bienvenue</h1><p>Nos offres</p></body></html>")
+
+
+def test_block_page_opens_visible_window_for_sign_in(offline, monkeypatch):
+    # Le navigateur sans fenêtre voit une page de blocage (WTTJ) : la fenêtre visible doit être tentée.
+    import api.offer_import as module
+
+    url = "https://acme.test/jobs"
+    blocked = (
+        "<html><head><title>Request blocked</title></head><body>"
+        + "Access to this page has been denied. " * 3
+        + "</body></html>"
+    )
+    offline[url] = blocked
+    after = {
+        url: listing("/jobs/data-scientist-12345"),
+        "https://acme.test/jobs/data-scientist-12345": detail("Data Scientist"),
+    }
+    browser = FakeSignInBrowser({url: LOGIN_PAGE}, True, after)
+    monkeypatch.setattr(module, "_open_renderer", lambda headed=False: browser if headed else None)
+    result = module.read_site(url)
+    assert result["method"] == "navigateur Playwright (après connexion)"
+    assert [item["title"] for item in result["pages"]] == ["Data Scientist"]

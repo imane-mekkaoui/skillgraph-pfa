@@ -49,6 +49,9 @@ class FakeEngine:
             }
         ]
 
+    def match_jobs(self, cv, top_jobs=5):
+        return [{"score": 0.4}, {"score": 0.8}]
+
     def match_cv(self, cv, scored=None, top_occupations=10, top_jobs=5):
         return {"jobs": [{"id": "job-acc", "title": "Assistante comptable", "score": 0.7, "conditions": self.jobs[0]["conditions"]}]}
 
@@ -195,3 +198,13 @@ def test_format_refuse():
         api_app.app.state.engine = FakeEngine()
         response = client.post("/cv", files={"file": ("cv.png", b"image", "image/png")})
     assert response.status_code == 400
+
+
+def test_percentile_rank_counts_catalog_offers_below_the_score():
+    from api.app import percentile_rank
+
+    catalog = [0.1, 0.2, 0.3, 0.4]
+    assert percentile_rank(catalog, 0.05) == 0
+    assert percentile_rank(catalog, 0.25) == 50
+    assert percentile_rank(catalog, 0.9) == 100
+    assert percentile_rank([], 0.5) == 0

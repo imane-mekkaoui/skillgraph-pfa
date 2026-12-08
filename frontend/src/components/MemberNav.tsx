@@ -6,7 +6,7 @@ import { currentSession, logoutAccount } from "../auth";
 const links = [
   { to: "/accueil", label: "Accueil", icon: Home },
   { to: "/offres", label: "Mes offres", icon: Briefcase },
-  { to: "/favoris", label: "Mes favoris", icon: Heart },
+  { to: "/favoris", label: "Métiers", icon: Heart },
   { to: "/profil", label: "Mon profil", icon: UserRound },
 ];
 

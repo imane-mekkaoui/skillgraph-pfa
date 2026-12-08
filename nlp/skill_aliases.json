@@ -376,7 +376,7 @@
     },
     {
       "canonical": "Healthcare",
-      "aliases": ["healthcare", "sante", "patient care", "soins", "clinical"],
+      "aliases": ["healthcare", "patient care", "soins de sante", "soins infirmiers", "secteur de la sante", "clinical"],
       "skill_type": "knowledge",
       "onet": ["2.C.5.a", "2.C.5.b"]
     },
