@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { loginAccount } from "../auth";
+import { loginAccount, workspacePath } from "../auth";
 import { Navbar } from "../components/Navbar";
 
 export default function Login() {
@@ -24,7 +24,7 @@ export default function Login() {
               setNotice(problem);
               return;
             }
-            navigate("/accueil");
+            navigate(workspacePath());
           }}
         >
           <label className="block text-sm">

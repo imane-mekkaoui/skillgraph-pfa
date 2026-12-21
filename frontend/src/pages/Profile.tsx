@@ -142,15 +142,19 @@ export default function Profile() {
     body.append("file", file);
     try {
       const uploaded = await fetch("/profile/cv", { method: "POST", headers: authHeaders(), body });
-      const uploadPayload = await uploaded.json();
       if (!uploaded.ok) {
-        throw new Error(uploadPayload.detail || "Le CV n'a pas pu être lu.");
+        const uploadPayload = await uploaded.json().catch(() => null);
+        const fallback = uploaded.status >= 500
+          ? `Le service de dépôt de CV est indisponible (HTTP ${uploaded.status}). Réessayez dans un instant.`
+          : "Le CV n'a pas pu être lu.";
+        throw new Error(typeof uploadPayload?.detail === "string" ? uploadPayload.detail : fallback);
       }
       const response = await fetch("/profile", { headers: authHeaders() });
-      const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.detail || "Le profil n'a pas pu être relu.");
+        const payload = await response.json().catch(() => null);
+        throw new Error(typeof payload?.detail === "string" ? payload.detail : "Le profil n'a pas pu être relu.");
       }
+      const payload = await response.json();
       apply({ ...EMPTY, ...payload, skills: payload.skills || [], experiences: payload.experiences || [], education: payload.education || [] });
       setEditing(false);
       window.dispatchEvent(new Event("jobmatch-cv-changed"));

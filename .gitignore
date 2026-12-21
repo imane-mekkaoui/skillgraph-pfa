@@ -7,7 +7,6 @@ docker_config.json
 # ---- Données personnelles : CV réels, sorties d'extraction, photos ----
 cv_processing/input/
 cv_processing/output/
-matching/output/matches_*.json
 cv_processing/**/*.pdf
 cv_processing/**/*.docx
 cv_processing/**/*.jpg
@@ -46,5 +45,40 @@ Thumbs.db
 .vscode/
 .cursor/
 
-# Profil du navigateur (cookies de connexion) : jamais partag�
+# Profil du navigateur (cookies de connexion) : jamais partagé
 .browser_profile/
+
+# Rapports du PFA, sources LaTeX, aperçus et archives de livraison
+/rapport-*/
+/rapport/
+/rapports/
+/SkillGraph-*.pdf
+/SkillGraph-*.zip
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# Bilans d'expériences et exports locaux. Les modèles utilisés sont dans matching/models/.
+/AUDIT_RECOMMENDATION*.md
+/BENCHMARK.md
+/DATASET_ANALYSIS*.md
+/EVALUATION_CV.md
+/MODEL_COMPARISON*.md
+/RESULTS_RECOMMENDATION*.md
+/benchmark.json
+/benchmark_web.json
+/matching/output/
+/scraping/output/collection_summary.json
+/scraping/output/sample_item_keys.json
+
+# Caches de développement et couvertures de test
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/

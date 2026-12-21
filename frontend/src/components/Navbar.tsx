@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Briefcase } from "lucide-react";
 import { Link } from "react-router-dom";
-import { currentSession, logoutAccount, type Session } from "../auth";
+import { currentSession, logoutAccount, workspacePath, type Session } from "../auth";
 
 const links = [
   { href: "/#accueil", label: "Accueil" },
@@ -41,7 +41,9 @@ export function Navbar() {
         <div className="ml-auto flex items-center gap-2">
           {session ? (
             <>
-              <span className="text-sm text-slate-600">{session.name}</span>
+              <Link to={workspacePath(session)} className="text-sm font-semibold text-brand">
+                {session.role === "admin" ? "Administration" : "Mon espace"}
+              </Link>
               <button type="button" className="rounded-full border border-slate-200 px-4 py-2 text-sm hover:bg-slate-50" onClick={logoutAccount}>
                 Se déconnecter
               </button>

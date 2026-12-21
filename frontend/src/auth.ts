@@ -1,9 +1,17 @@
 const SESSION_KEY = "jobmatch-session";
 
+export type CandidateRole = "candidate";
+export type Role = CandidateRole | "admin";
+
+export const candidateRoleLabels: Record<CandidateRole, string> = {
+  candidate: "Candidat",
+};
+
 export type Session = {
   name: string;
   email: string;
   token: string;
+  role: Role;
 };
 
 export type DepositedCv = {
@@ -36,7 +44,11 @@ export function currentSession(): Session | null {
   if (!session?.token) {
     return null;
   }
-  return session;
+  return { ...session, role: session.role === "admin" ? "admin" : "candidate" };
+}
+
+export function workspacePath(session = currentSession()) {
+  return session?.role === "admin" ? "/admin" : "/accueil";
 }
 
 export function authHeaders(): HeadersInit {
@@ -73,9 +85,31 @@ async function postAuth(path: string, body: unknown): Promise<string> {
   if (!response.ok || !payload.token) {
     return payload.detail || "Impossible d'enregistrer le compte.";
   }
-  saveSession({ name: payload.name, email: payload.email, token: payload.token });
+  saveSession({ name: payload.name, email: payload.email, token: payload.token, role: payload.role });
   sessionStorage.removeItem(DEPOSIT_KEY);
   return "";
+}
+
+export async function refreshSession() {
+  const session = currentSession();
+  if (!session) {
+    return;
+  }
+  const response = await fetch("/auth/session", { headers: { Authorization: `Bearer ${session.token}` } });
+  if (response.status === 401) {
+    if (currentSession()?.token === session.token) {
+      logoutAccount();
+    }
+    return;
+  }
+  if (!response.ok) {
+    throw new Error("Impossible de vérifier votre session.");
+  }
+  const { name, email, role } = (await response.json()) as Omit<Session, "token">;
+  const latest = currentSession();
+  if (latest?.token === session.token && (latest.role !== role || latest.name !== name || latest.email !== email)) {
+    saveSession({ name, email, role, token: session.token });
+  }
 }
 
 export function registerAccount(

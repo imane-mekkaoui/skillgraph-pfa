@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Bell, Briefcase, ChevronDown, Heart, Home, UserRound } from "lucide-react";
+import { Bell, Bot, Briefcase, ChevronDown, Heart, Home, UserRound } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { currentSession, logoutAccount } from "../auth";
+import { candidateRoleLabels, currentSession, logoutAccount } from "../auth";
 
 const links = [
   { to: "/accueil", label: "Accueil", icon: Home },
   { to: "/offres", label: "Mes offres", icon: Briefcase },
-  { to: "/favoris", label: "Métiers", icon: Heart },
+  { to: "/favoris", label: "Favoris", icon: Heart },
+  { to: "/assistant", label: "Assistant IA", icon: Bot },
   { to: "/profil", label: "Mon profil", icon: UserRound },
 ];
 
@@ -20,6 +21,7 @@ export function MemberNav() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(displayName);
+  const role = currentSession()?.role;
 
   useEffect(() => {
     const refresh = () => setName(displayName());
@@ -38,10 +40,10 @@ export function MemberNav() {
           </span>
           JobMatch AI
         </Link>
-        <nav className="order-last flex w-full justify-center gap-5 text-sm text-slate-500 md:order-none md:w-auto">
+        <nav className="order-last flex w-full flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-slate-500 md:order-none md:w-auto">
           {links.map((link) => {
             const Icon = link.icon;
-            const active = location.pathname === link.to;
+            const active = location.pathname === link.to || location.pathname.startsWith(link.to + "/");
             return (
               <Link key={link.to} to={link.to} className={`inline-flex items-center gap-1.5 pb-1 ${active ? "border-b-2 border-brand font-semibold text-ink" : "hover:text-ink"}`}>
                 <Icon size={15} />
@@ -56,7 +58,12 @@ export function MemberNav() {
           </button>
           <button type="button" className="inline-flex items-center gap-2" onClick={() => setOpen((value) => !value)}>
             <span className="grid h-9 w-9 place-items-center rounded-full bg-brand text-xs font-semibold text-white">{initials}</span>
-            <span className="text-sm font-medium">{name}</span>
+            <span className="text-left text-sm font-medium">
+              {name}
+              {role && role !== "admin" ? (
+                <span className="block text-xs font-normal text-slate-500">{candidateRoleLabels[role]}</span>
+              ) : null}
+            </span>
             <ChevronDown size={16} className="text-slate-400" />
           </button>
           {open ? (

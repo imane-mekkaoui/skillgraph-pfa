@@ -1,7 +1,4 @@
-"""
-Extraction de texte et d'informations depuis les CV (PDF et TXT)
-Utilise pdfplumber pour PDF et lecture directe pour TXT
-"""
+"""Lecture PDF, DOCX et TXT avec OCR local pour les pages PDF sans texte."""
 
 import pdfplumber
 import re
@@ -11,6 +8,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 import json
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -64,13 +62,38 @@ class CVExtractor:
             logger.error(f"Erreur extraction {file_path.name}: {e}")
             return ""
     
+    @staticmethod
+    def _ocr_page(page) -> str:
+        try:
+            if sys.platform == "win32":
+                scale = min(200 / 72, 3000 / max(page.rect.width, page.rect.height))
+                import pymupdf
+                image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name("ocr_windows.py"))],
+                    input=image.tobytes("png"), capture_output=True, timeout=30, check=True,
+                )
+                return result.stdout.decode("utf-8-sig").strip()
+            return page.get_text(textpage=page.get_textpage_ocr(full=True, dpi=200, language="fra+eng"))
+        except Exception as exc:
+            logger.warning("OCR indisponible pour la page %s : %s", page.number + 1, exc)
+            return ""
+
     def extract_text_from_pdf(self, pdf_path: Path) -> str:
         """Extrait tout le texte d'un fichier PDF"""
         try:
             text = ""
-            with pdfplumber.open(pdf_path) as pdf:
-                for page in pdf.pages:
+            from contextlib import ExitStack
+            with ExitStack() as stack:
+                pdf = stack.enter_context(pdfplumber.open(pdf_path))
+                scan = None
+                for index, page in enumerate(pdf.pages):
                     page_text = page.extract_text(x_tolerance=2, y_tolerance=3) or ""
+                    if not page_text.strip() and page.images:
+                        if scan is None:
+                            import pymupdf
+                            scan = stack.enter_context(pymupdf.open(pdf_path))
+                        page_text = self._ocr_page(scan[index])
                     if page_text:
                         text += page_text + "\n"
             return text

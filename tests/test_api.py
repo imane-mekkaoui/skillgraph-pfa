@@ -49,8 +49,10 @@ class FakeEngine:
             }
         ]
 
-    def match_jobs(self, cv, top_jobs=5):
-        return [{"score": 0.4}, {"score": 0.8}]
+    def match_jobs(self, cv, top_jobs=5, candidate_cap=220):
+        if candidate_cap is None:
+            return [{"score": 0.4}, {"score": 0.8}]
+        return self.match_cv(cv, top_jobs=top_jobs)["jobs"]
 
     def match_cv(self, cv, scored=None, top_occupations=10, top_jobs=5):
         return {"jobs": [{"id": "job-acc", "title": "Assistante comptable", "score": 0.7, "conditions": self.jobs[0]["conditions"]}]}

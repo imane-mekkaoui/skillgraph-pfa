@@ -1,132 +1,57 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CareerCard } from "../components/CareerCard";
-import { JobCard, type JobOffer } from "../components/JobCard";
+import { Link, useSearchParams } from "react-router-dom";
+import { Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { groupJobs, percent, toOffer, urlKey, type ApiJob } from "../offers";
+import { useFavorites } from "../components/Favorites";
+import { PreferencesDialog, type Preferences, type WeeklySite } from "../components/PreferencesDialog";
+import { JobCard } from "../components/JobCard";
 import { MemberNav } from "../components/MemberNav";
 import {
   NO_FILTERS,
   OfferFilters,
   distinctSites,
   distinctValues,
-  filtersAreActive,
   matchesFilters,
+  offerSite,
   type OfferFilterState,
 } from "../components/OfferFilters";
-import { authHeaders } from "../auth";
+import { authHeaders, currentSession } from "../auth";
 import { SearchBar } from "../components/SearchBar";
-
-type ApiJob = {
-  title: string;
-  company: string;
-  location: string;
-  url?: string;
-  logo?: string;
-  published?: string;
-  workplace?: string;
-  contract?: string;
-  salary?: string;
-  description?: string;
-  score: number | null;
-  percentile?: number;
-  common_skills?: string[];
-};
-
-type OfferPayload = {
-  ready?: boolean;
-  jobs?: ApiJob[];
-  detail?: string;
-  location?: string;
-  remote?: string;
-  contract?: string;
-};
-
-function percent(score: number | null) {
-  return Math.round(Math.min(1, Math.max(0, Number(score) || 0)) * 100);
-}
-
-function toOffer(job: ApiJob): JobOffer {
-  const company = job.company || "Entreprise non indiquée";
-  return {
-    title: job.title,
-    company,
-    place: job.location || "Lieu non indiqué",
-    workplace: job.workplace || "",
-    contract: job.contract || "",
-    published: job.published || "",
-    salary: job.salary || "",
-    description: job.description || "",
-    match: percent(job.score),
-    skills: job.common_skills || [],
-    mark: company.slice(0, 1).toUpperCase(),
-    color: "bg-brand text-white",
-    url: job.url || "",
-    logo: job.logo || "",
-  };
-}
 
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#fbfaff]">
       <MemberNav />
-      <main className="mx-auto max-w-6xl px-5 py-10">
+      <main className="mx-auto max-w-6xl px-4 py-5 sm:px-5 sm:py-10">
         <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        <div className="mt-6">{children}</div>
+        <div className="mt-3 sm:mt-6">{children}</div>
       </main>
     </div>
   );
 }
 
+function accountKey(key: string) {
+  return key + ":" + currentSession()?.email;
+}
+
 const IMPORTED_KEY = "jobmatch-imported-offers";
 
-// CV du profil, et CV déposé dans cette page : s'il existe, il sert au match et au scraping à la place du profil.
-type OffersCv = {
-  profile: { filename: string; stamp?: string } | null;
-  external: { filename: string; stamp?: string } | null;
-  active_stamp?: string;
-};
-
-// Avec quel CV les annonces importées ont été notées (pour les recalculer si le CV actif a changé).
 const SCORED_WITH_KEY = "jobmatch-imported-scored-with";
-const SOURCES_KEY = "jobmatch-imported-sources";
 const CV_CHANGED_EVENT = "jobmatch-cv-changed";
-
-function cvSignature(state: OffersCv): string {
-  if (state.active_stamp) {
-    return state.active_stamp;
-  }
-  if (state.external) {
-    return `externe:${state.external.stamp || state.external.filename}`;
-  }
-  return `profil:${state.profile?.stamp || state.profile?.filename || ""}`;
-}
-// Une annonce importée en dessous de ce pourcentage du catalogue (pour ton CV) est « éloignée ».
-const FAR_BELOW_PERCENT = 50;
 
 function savedImports(): ApiJob[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(IMPORTED_KEY) || "[]");
+    const saved = JSON.parse(localStorage.getItem(accountKey(IMPORTED_KEY)) || "[]");
     return Array.isArray(saved) ? (saved as ApiJob[]) : [];
   } catch {
     return [];
   }
 }
 
-function savedSources(): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SOURCES_KEY) || "[]");
-    return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
-  } catch {
-    return [];
-  }
-}
-
-function rememberSource(url: string) {
-  const next = [url, ...savedSources().filter((item) => item !== url)].slice(0, 8);
-  localStorage.setItem(SOURCES_KEY, JSON.stringify(next));
-}
-
 function upsertJob(list: ApiJob[], job: ApiJob): ApiJob[] {
-  const url = job.url || "";
-  const without = url ? list.filter((item) => item.url !== url) : list;
+  const url = urlKey(job.url);
+  const without = url ? list.filter(item => urlKey(item.url) !== url) : list;
   return [job, ...without].sort((a, b) => (b.score || 0) - (a.score || 0));
 }
 
@@ -180,33 +105,84 @@ async function readImportStream(
   return count;
 }
 
+function defaults(prefs: Preferences | null): OfferFilterState {
+  if (!prefs) return NO_FILTERS;
+  return {
+    ...NO_FILTERS,
+    sites: [...new Set(prefs.sites.map(offerSite).filter(Boolean))],
+    contracts: prefs.contracts,
+    workplaces: prefs.workplaces,
+    place: prefs.locations.join(", "),
+  };
+}
+
+async function request<T>(path: string, method = "GET"): Promise<T> {
+  const response = await fetch("/offers/" + path, { method, headers: authHeaders() });
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Service indisponible.");
+  return data;
+}
+
+const pageSize = 18;
+const grid = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
+const action = "inline-flex items-center justify-center gap-2 rounded-full border border-brand/20 bg-white px-4 py-2.5 text-sm font-semibold text-brand hover:bg-brand/5 disabled:opacity-60";
+
 export function OffersPage() {
   const [offers, setOffers] = useState<ApiJob[]>([]);
   const [ready, setReady] = useState(false);
   const [link, setLink] = useState("");
-  const [cvState, setCvState] = useState<OffersCv | null>(null);
+  const [stamp, setStamp] = useState("");
+  const lastStamp = useRef<string | undefined>(undefined);
+  const [params] = useSearchParams();
+  const [prefsLoading, setPrefsLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
   const [importNote, setImportNote] = useState("");
   const [imported, setImported] = useState<ApiJob[]>(savedImports);
-  const [showFar, setShowFar] = useState(false);
-  const closeImports = imported.filter((job) => (job.percentile ?? 100) >= FAR_BELOW_PERCENT);
-  const farImports = imported.filter((job) => (job.percentile ?? 100) < FAR_BELOW_PERCENT);
+  const importsKey = useRef(accountKey(IMPORTED_KEY)).current;
+  const [prefs, setPrefs] = useState<Preferences | null>(null);
+  const [weekly, setWeekly] = useState<WeeklySite[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [personal, setPersonal] = useState(params.get("vue") !== "toutes");
+  const [onlyImports, setOnlyImports] = useState(false);
   const [filters, setFilters] = useState<OfferFilterState>(NO_FILTERS);
-  const pool = showFar ? imported : closeImports;
-  const visibleImports = pool.filter((job) => matchesFilters(job, filters));
-  const visibleOffers = offers.filter((job) => matchesFilters(job, filters));
-  const everything = [...offers, ...imported];
-  const totalOffers = offers.length + pool.length;
-  const shownOffers = visibleOffers.length + visibleImports.length;
+  const [limit, setLimit] = useState(pageSize);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [prefsError, setPrefsError] = useState("");
+  const [weeklyError, setWeeklyError] = useState("");
+  const [weeklyVersion, setWeeklyVersion] = useState(0);
+  const [notice, setNotice] = useState("");
+  const pending = weekly.some(site => site.pending);
 
-  function keepImports(next: ApiJob[] | ((prev: ApiJob[]) => ApiJob[])) {
-    setImported((prev) => {
-      const resolved = typeof next === "function" ? next(prev) : next;
-      localStorage.setItem(IMPORTED_KEY, JSON.stringify(resolved));
-      return resolved;
-    });
+  function selectView(forYou: boolean, preferences = prefs) {
+    setPersonal(forYou);
+    setOnlyImports(false);
+    setFilters(forYou ? defaults(preferences) : NO_FILTERS);
+    setLimit(pageSize);
   }
+
+  const all = useMemo(() => {
+    const collected = weekly.flatMap(site => site.jobs.map(job => ({ ...job, origins: [site.url] })));
+    const merged = groupJobs([...offers, ...collected, ...imported]);
+    return ready ? merged : merged.map(job => ({ ...job, score: null, common_skills: [] }));
+  }, [offers, weekly, imported, ready]);
+  const importsByUrl = useMemo(() => new Set(imported.map(job => urlKey(job.url)).filter(Boolean)), [imported]);
+  const visible = useMemo(() => {
+    const matches = all.filter(job => (!onlyImports || job.sources?.some(url => importsByUrl.has(urlKey(url))))
+      && (!personal || !ready || (job.percentile ?? 100) >= 50) && matchesFilters(job, filters));
+    return personal && ready ? matches.slice(0, 30) : matches;
+  }, [all, filters, personal, ready, onlyImports, importsByUrl]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(importsKey, JSON.stringify(imported));
+    } catch {
+      setImportError("Stockage local plein. Les derniers imports ne seront pas conservés après fermeture.");
+    }
+  }, [importsKey, imported]);
 
   async function streamSite(url: string, onProgress?: (count: number, meta: ImportMeta) => void) {
     const response = await fetch("/offers/import", {
@@ -228,7 +204,7 @@ export function OffersPage() {
       },
       (job) => {
         seen += 1;
-        keepImports((prev) => upsertJob(prev, job));
+        setImported((prev) => upsertJob(prev, job));
         onProgress?.(seen, meta);
       },
     );
@@ -253,13 +229,13 @@ export function OffersPage() {
             : `${seen} annonce${seen > 1 ? "s" : ""} affichée${seen > 1 ? "s" : ""} depuis ${site}…`,
         );
       });
-      rememberSource(url);
-      if (cvState) {
-        localStorage.setItem(SCORED_WITH_KEY, cvSignature(cvState));
+      if (count) {
+        selectView(false);
+        setOnlyImports(true);
+        if (stamp) localStorage.setItem(accountKey(SCORED_WITH_KEY), stamp);
       }
       const plural = count > 1 ? "s" : "";
-      const via = meta.method ? ` (${meta.method})` : "";
-      setImportNote(`${count} annonce${plural} trouvée${plural} sur ${meta.site || "ce site"}${via}.`);
+      setImportNote(count + " annonce" + plural + " trouvée" + plural + " sur " + (meta.site || "ce site") + ".");
       setLink("");
     } catch (error) {
       setImportError(error instanceof Error ? error.message : "Ce site n'a pas pu être lu.");
@@ -268,14 +244,84 @@ export function OffersPage() {
     }
   }
 
-  function loadOffers() {
-    fetch("/offers/results?top_jobs=30", { headers: authHeaders() })
-      .then((response) => response.json())
-      .then((payload: OfferPayload) => {
-        setReady(Boolean(payload.ready));
-        setOffers(payload.jobs || []);
+  async function loadOffers() {
+    setError("");
+    try {
+      const data = await request<{ ready: boolean; jobs: ApiJob[] }>("results?all_jobs=true");
+      setReady(data.ready);
+      setOffers(data.jobs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Catalogue indisponible.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function checkCv() {
+    request<{ active_stamp?: string }>("cv-source")
+      .then(cv => {
+        const next = cv?.active_stamp || "";
+        if (lastStamp.current !== undefined && lastStamp.current !== next) void loadOffers();
+        lastStamp.current = next;
+        setStamp(next);
       })
-      .catch(() => setReady(false));
+      .catch(() => setImportError("Impossible de vérifier le CV utilisé pour les imports."));
+  }
+
+  useEffect(() => {
+    void loadOffers();
+    checkCv();
+    request<Preferences>("preferences").then(data => {
+      setPrefs(data);
+      if (personal) setFilters(defaults(data));
+    }).catch(() => setPrefsError("Préférences indisponibles. Recharge la page pour réessayer."))
+      .finally(() => setPrefsLoading(false));
+    window.addEventListener("focus", checkCv);
+    window.addEventListener(CV_CHANGED_EVENT, checkCv);
+    return () => {
+      window.removeEventListener("focus", checkCv);
+      window.removeEventListener(CV_CHANGED_EVENT, checkCv);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    async function update() {
+      let delay = 300000;
+      try {
+        const rows = await request<WeeklySite[]>("weekly");
+        if (!active) return;
+        setWeekly(rows);
+        setWeeklyError("");
+        if (rows.some(site => site.pending)) delay = 3000;
+      } catch {
+        if (active) setWeeklyError("Suivi des sites indisponible. Nouvelle tentative dans 30 secondes.");
+        delay = 30000;
+      }
+      if (active) timer = window.setTimeout(update, delay);
+    }
+    void update();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [weeklyVersion]);
+
+  async function refresh() {
+    setRefreshing(true);
+    setNotice("");
+    const catalog = loadOffers();
+    try {
+      if (prefs?.sites.length) {
+        await request("refresh", "POST");
+        setWeeklyVersion(value => value + 1);
+      }
+      await catalog;
+      setNotice(prefs?.sites.length ? "Mise à jour des sites demandée." : "Catalogue rechargé.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Actualisation impossible.");
+    } finally {
+      await catalog;
+      setRefreshing(false);
+    }
   }
 
   // Les annonces déjà importées gardent leur texte : seuls leurs scores sont recalculés avec le CV actuel.
@@ -283,260 +329,134 @@ export function OffersPage() {
     if (imported.length === 0) {
       return;
     }
-    const response = await fetch("/offers/rescore", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify({
-        jobs: imported.map((job) => ({
-          title: job.title,
-          company: job.company || "",
-          location: job.location || "",
-          url: job.url || "",
-          description: job.description || "",
-          salary: job.salary || "",
-          published: job.published || "",
-          workplace: job.workplace || "",
-          contract: job.contract || "",
-        })),
-      }),
-    });
-    const payload = (await response.json().catch(() => ({}))) as { jobs?: ApiJob[]; detail?: string };
-    if (!response.ok) {
-      throw new Error(payload.detail || "Les annonces importées n'ont pas pu être recalculées.");
+    const rescored: ApiJob[] = [];
+    for (let offset = 0; offset < imported.length; offset += 200) {
+      const response = await fetch("/offers/rescore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({
+          jobs: imported.slice(offset, offset + 200).map((job) => ({
+            title: job.title,
+            company: job.company || "",
+            location: job.location || "",
+            url: job.url || "",
+            description: job.description || "",
+            salary: job.salary || "",
+            published: job.published || "",
+            workplace: job.workplace || "",
+            contract: job.contract || "",
+          })),
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as { jobs?: ApiJob[]; detail?: string };
+      if (!response.ok) {
+        throw new Error(payload.detail || "Les annonces importées n'ont pas pu être recalculées.");
+      }
+      rescored.push(...(payload.jobs || []));
     }
-    keepImports(payload.jobs || []);
-    localStorage.setItem(SCORED_WITH_KEY, signature);
+    setImported(rescored);
+    localStorage.setItem(accountKey(SCORED_WITH_KEY), signature);
     setImportNote("Les annonces importées ont été recalculées avec le CV actuel.");
   }
 
-  // Relit les sites mémorisés : chaque carte s'affiche dès qu'elle est notée.
-  async function rescrapeSources(signature?: string) {
-    const sources = savedSources();
-    if (sources.length === 0 || importing) {
+  useEffect(() => {
+    if (!stamp || localStorage.getItem(accountKey(SCORED_WITH_KEY)) === stamp) return;
+    if (!imported.length) {
+      localStorage.setItem(accountKey(SCORED_WITH_KEY), stamp);
       return;
     }
     setImporting(true);
-    setImportError("");
-    let total = 0;
-    let failures = 0;
-    for (let index = 0; index < sources.length; index += 1) {
-      const url = sources[index];
-      const label = `Site ${index + 1}/${sources.length}`;
-      setImportNote(`${label} : lecture…`);
-      try {
-        const { count } = await streamSite(url, (seen, meta) => {
-          const site = meta.site || "site";
-          setImportNote(
-            seen === 0
-              ? `${label} (${site}) : notation…`
-              : `${label} : ${seen} carte${seen > 1 ? "s" : ""} affichée${seen > 1 ? "s" : ""}…`,
-          );
-        });
-        total += count;
-      } catch {
-        failures += 1;
-      }
+    rescoreImports(stamp).catch(() => setImportError("Recalcul des annonces impossible."))
+      .finally(() => setImporting(false));
+  }, [stamp]);
+
+  function removeImports(next: ApiJob[]) {
+    setImported(next);
+    if (!next.length) {
+      setOnlyImports(false);
+      setImportNote("");
+      localStorage.removeItem(accountKey("jobmatch-imported-sources"));
     }
-    if (signature) {
-      localStorage.setItem(SCORED_WITH_KEY, signature);
-    } else if (cvState) {
-      localStorage.setItem(SCORED_WITH_KEY, cvSignature(cvState));
-    }
-    if (total > 0) {
-      const failNote = failures > 0 ? ` (${failures} site${failures > 1 ? "s" : ""} en échec)` : "";
-      setImportNote(`${total} annonce${total > 1 ? "s" : ""} mise${total > 1 ? "s" : ""} à jour${failNote}.`);
-    } else {
-      setImportError("Aucun site n'a pu être relu.");
-    }
-    setImporting(false);
   }
-
-  function refreshCvSource() {
-    return fetch("/offers/cv-source", { headers: authHeaders() })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload: OffersCv | null) => setCvState(payload))
-      .catch(() => setCvState(null));
-  }
-
-  // Nouveau CV : scores tout de suite, puis re-scrape avec cartes au fur et à mesure.
-  useEffect(() => {
-    if (!cvState) {
-      return;
-    }
-    const signature = cvSignature(cvState);
-    if (localStorage.getItem(SCORED_WITH_KEY) === signature) {
-      return;
-    }
-    const sources = savedSources();
-    if (imported.length === 0 && sources.length === 0) {
-      localStorage.setItem(SCORED_WITH_KEY, signature);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        if (imported.length > 0) {
-          setImportNote("Nouveau CV : recalcul des scores…");
-          await rescoreImports(signature);
-        }
-        if (cancelled || sources.length === 0) {
-          return;
-        }
-        await rescrapeSources(signature);
-      } catch (error) {
-        if (!cancelled) {
-          setImportError(error instanceof Error ? error.message : "Adaptation du CV impossible.");
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [cvState]);
-
-  // Au montage, au retour sur la page, ou après un dépôt de CV ailleurs : tout se recalcule.
-  useEffect(() => {
-    function refresh() {
-      refreshCvSource();
-      loadOffers();
-    }
-    refresh();
-    window.addEventListener(CV_CHANGED_EVENT, refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener(CV_CHANGED_EVENT, refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
 
   return (
     <Shell title="Mes offres">
-      <form
-        onSubmit={importLink}
-        className="mb-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-[0_8px_24px_rgba(55,35,110,0.04)]"
-      >
-        <label htmlFor="offer-link" className="text-sm font-semibold">
-          Scraper un site d'offres
-        </label>
-        <p className="mt-1 text-xs text-slate-500">
-          Colle le lien d'un site ou d'une page de résultats : les annonces trouvées sont lues une par une puis
-          comparées à ton CV. Lecture directe, puis navigateur Playwright et Firecrawl si le site est trop dynamique
-          ou bloque : cela peut prendre quelques minutes.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input
-            id="offer-link"
-            type="url"
-            value={link}
-            onChange={(event) => setLink(event.target.value)}
-            placeholder="https://..."
-            required
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-brand"
-          />
-          <button
-            type="submit"
-            disabled={importing}
-            className="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {importing ? "Scraping en cours..." : "Scraper"}
-          </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-4 text-sm font-semibold">
+          {["Pour vous", "Toutes les offres"].map((name, index) =>
+            <button key={name} disabled={prefsLoading} aria-pressed={personal === (index === 0)} onClick={() => selectView(index === 0)}
+              className={personal === (index === 0) ? "border-b-2 border-brand py-2 text-brand" : "py-2 text-slate-500"}>{name}</button>
+          )}
         </div>
-        {importing ? (
-          <p className="mt-2 text-xs text-slate-500">
-            Si le site demande une connexion, une fenêtre de navigateur s'ouvre : connecte-toi toi-même, puis le
-            scraping continue tout seul (5 minutes maximum).
-          </p>
-        ) : null}
-        {savedSources().length > 0 ? (
-          <button
-            type="button"
-            disabled={importing}
-            onClick={() => rescrapeSources().catch((error: Error) => setImportError(error.message))}
-            className="mt-3 text-xs font-semibold text-brand hover:underline disabled:opacity-60"
-          >
-            Relire les {savedSources().length} site{savedSources().length > 1 ? "s" : ""} déjà scrapé
-            {savedSources().length > 1 ? "s" : ""}
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={action} disabled={!prefs} onClick={() => setEditing(true)}><SlidersHorizontal size={16} />Mes préférences</button>
+          <button aria-label="Actualiser mes offres" title="Actualiser mes offres" className={action} disabled={prefsLoading || pending || refreshing || loading} onClick={refresh}>
+            <RefreshCw size={16} className={pending || refreshing ? "animate-spin" : ""} />
+            <span className="hidden sm:inline">{pending || refreshing ? "Actualisation…" : "Actualiser mes offres"}</span>
           </button>
-        ) : null}
-        {importNote ? <p className="mt-2 text-sm text-emerald-700">{importNote}</p> : null}
-        {importError ? (
-          <p role="alert" className="mt-2 text-sm text-red-600">
-            {importError}
-          </p>
-        ) : null}
-      </form>
-      {everything.length > 0 ? (
-        <OfferFilters
-          value={filters}
-          onChange={setFilters}
-          contracts={distinctValues(everything, "contract")}
-          workplaces={distinctValues(everything, "workplace")}
-          sites={distinctSites(everything)}
-          shown={shownOffers}
-          total={totalOffers}
-        />
-      ) : null}
-      {imported.length > 0 ? (
-        <section className="mb-8">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">
-              Annonces du site ({closeImports.length}
-              {farImports.length > 0 && !showFar ? ` sur ${imported.length}` : ""})
-            </h2>
-            <button
-              type="button"
-              className="text-xs text-slate-400 hover:text-red-600"
-              onClick={() => {
-                keepImports([]);
-                setImportNote("");
-              }}
-            >
-              Tout effacer
-            </button>
-          </div>
-          {farImports.length > 0 ? (
-            <button
-              type="button"
-              className="mb-3 text-xs font-semibold text-brand hover:underline"
-              onClick={() => setShowFar((value) => !value)}
-            >
-              {showFar
-                ? "Masquer les annonces éloignées de ton CV"
-                : `Afficher les ${farImports.length} annonce${farImports.length > 1 ? "s" : ""} éloignée${farImports.length > 1 ? "s" : ""} de ton CV`}
-            </button>
-          ) : null}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {visibleImports.map((offer) => (
-              <div key={`import-${offer.url || offer.title}`}>
-                <JobCard offer={toOffer(offer)} />
-                {offer.percentile !== undefined ? (
-                  <p className="mt-1 text-xs text-slate-500">
-                    Meilleure que {offer.percentile} % des offres du catalogue pour ton CV
-                  </p>
-                ) : null}                <button
-                  type="button"
-                  className="mt-1 text-xs text-slate-400 hover:text-red-600"
-                  onClick={() => keepImports(imported.filter((item) => item !== offer))}
-                >
-                  Retirer cette annonce
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {!ready ? <p className="text-sm text-slate-500">Dépose un CV pour classer les offres.</p> : null}
-      {ready && offers.length === 0 ? <p className="text-sm text-slate-500">Aucune offre pour le moment.</p> : null}
-      {everything.length > 0 && shownOffers === 0 && filtersAreActive(filters) ? (
-        <p className="mb-4 text-sm text-slate-500">
-          Aucune offre ne correspond à ces filtres. Assouplis-les ou réinitialise-les.
-        </p>
-      ) : null}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {visibleOffers.map((offer) => (
-          <JobCard key={`${offer.url || offer.title}-${offer.company}`} offer={toOffer(offer)} />
-        ))}
+          <button aria-label="Analyser une offre" className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-brand" aria-expanded={analyzing}
+            onClick={() => setAnalyzing(!analyzing)}><Plus size={16} />Analyser<span className="hidden sm:inline"> une offre</span></button>
+        </div>
       </div>
+      {editing && prefs && <PreferencesDialog initial={prefs} weekly={weekly} close={() => setEditing(false)} onSave={data => {
+        setPrefs(data);
+        selectView(true, data);
+        setEditing(false);
+        setWeekly(rows => rows.filter(row => data.sites.includes(row.url)));
+        setWeeklyVersion(value => value + 1);
+        setNotice(data.sites.length && !data.days ? "Préférences enregistrées. Utilise « Actualiser mes offres » pour lancer une collecte." : "Préférences enregistrées.");
+      }} />}
+      {analyzing && (
+        <form onSubmit={importLink} className="mb-4 rounded-2xl border border-slate-100 bg-white p-4 text-sm">
+          <label htmlFor="offer-link">Lien d’une annonce ou d’une page d’offres à comparer à ton CV. Cet import reste sur cet appareil.</label>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <input id="offer-link" type="url" value={link} required placeholder="https://…" onChange={event => setLink(event.target.value)}
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2" />
+            <button type="submit" disabled={importing} className="rounded-full bg-brand px-5 py-2 font-semibold text-white">{importing ? "Analyse…" : "Analyser"}</button>
+          </div>
+          {!!imported.length && <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs">
+            <button type="button" className="font-semibold text-brand" onClick={() => { selectView(false); setOnlyImports(true); }}>Voir mes imports ({imported.length})</button>
+            <button type="button" className="text-red-700" disabled={importing} onClick={() => removeImports([])}>Effacer mes imports</button>
+          </div>}
+        </form>
+      )}
+      {[prefsError, error, weeklyError, importError].filter(Boolean).map(message => <p key={message} role="alert" className="mb-3 text-sm text-red-700">{message}</p>)}
+      {!!weekly.find(site => site.failed && !site.pending) && <p className="mb-3 text-sm text-amber-800">Certains sites n’ont pas pu être actualisés. Consulte « Mes préférences » pour les identifier.</p>}
+      {notice && !pending && !error && <p role="status" className="mb-2 text-sm text-slate-600">{notice}</p>}
+      {(analyzing || importing) && importNote && <p role="status" className="mb-2 text-sm text-slate-600">{importNote}</p>}
+      {!loading && !ready && !error && <p className="mb-4 text-sm"><Link to="/profil" className="font-semibold text-brand">Ajoute ton CV</Link> pour classer les offres par compatibilité.</p>}
+      {onlyImports && <button className="mb-3 rounded-full bg-brand/10 px-3 py-1.5 text-sm text-brand" onClick={() => setOnlyImports(false)}>Mes imports uniquement ×</button>}
+      {prefsLoading || (loading && !all.length) ? <p role="status">Chargement des offres…</p> : <>
+        <OfferFilters value={filters} onChange={next => { setFilters(next); setLimit(pageSize); }}
+          contracts={distinctValues(all, "contract")} workplaces={distinctValues(all, "workplace")}
+          sites={distinctSites(all)} shown={visible.length} scored={ready} />
+        {!visible.length && !error && <p className="py-6 text-center text-slate-600">
+          {all.length ? "Aucune offre ne correspond à ces critères. " : "Aucune offre disponible pour le moment. "}
+          {!!all.length && <button className="font-semibold text-brand" onClick={() => selectView(false)}>Voir toutes les offres</button>}
+        </p>}
+        <div className={grid}>
+          {visible.slice(0, limit).map((job, index) => (
+            <div className="flex min-w-0 flex-col gap-1" key={job.url || job.title + job.company + index}>
+              <JobCard offer={toOffer(job)} />
+              {onlyImports && <button disabled={importing} className="self-start p-1 text-xs text-slate-500" onClick={() =>
+                removeImports(imported.filter(item => !job.sources?.some(url => urlKey(item.url) === urlKey(url))))}>Retirer de mes imports</button>}
+            </div>
+          ))}
+        </div>
+        {limit < visible.length && <div className="mt-6 text-center"><button className={action} onClick={() => setLimit(limit + pageSize)}>Voir plus d’offres</button></div>}
+      </>}
+    </Shell>
+  );
+}
+
+export function FavoritesPage() {
+  const { items, busy, error } = useFavorites();
+  return (
+    <Shell title="Favoris">
+      {!items.length && !error && (busy ? <p>Chargement…</p> :
+        <p>Utilise le cœur d’une offre pour la retrouver ici. <Link to="/offres" className="font-semibold text-brand">Explorer les offres</Link></p>)}
+      {!!items.length && <p className="mb-4 text-sm text-slate-500">Les annonces et leurs scores sont conservés tels qu’ils étaient au moment de l’ajout.</p>}
+      <div className={grid}>{items.map(item => <JobCard key={item.id} offer={item.offer} />)}</div>
     </Shell>
   );
 }
@@ -548,7 +468,7 @@ type ApiOccupation = {
   missing_skills?: string[];
 };
 
-export function FavoritesPage() {
+export function CareersPage() {
   const [occupations, setOccupations] = useState<ApiOccupation[]>([]);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -581,7 +501,7 @@ export function FavoritesPage() {
   );
 
   return (
-    <Shell title="Métiers qui me matchent">
+    <Shell title="Métiers recommandés">
       <p className="mb-4 text-sm text-slate-500">
         Classement des métiers O*NET selon ton CV
         {usedCv?.filename ? (

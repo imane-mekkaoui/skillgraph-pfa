@@ -8,6 +8,7 @@ import os
 import secrets
 
 import psycopg2
+from psycopg2.errors import UniqueViolation
 from psycopg2.extras import RealDictCursor
 
 
@@ -44,6 +45,43 @@ def init_db() -> None:
                     token TEXT PRIMARY KEY,
                     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'candidate';
+                DO $migration$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'users'::regclass
+                                   AND conname = 'users_account_role_check') THEN
+                        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+                        ALTER TABLE users ALTER COLUMN role SET DEFAULT 'candidate';
+                        UPDATE users SET role = 'candidate' WHERE role IN ('candidate_basic', 'candidate_advanced');
+                        ALTER TABLE users ADD CONSTRAINT users_account_role_check CHECK (role IN ('candidate', 'admin'));
+                    END IF;
+                END $migration$;
+                CREATE TABLE IF NOT EXISTS weekly_sites (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    url TEXT NOT NULL,
+                    jobs JSONB NOT NULL DEFAULT '[]',
+                    updated_at TIMESTAMPTZ,
+                    due TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    failed BOOLEAN NOT NULL DEFAULT FALSE,
+                    UNIQUE(user_id, url)
+                );
+                ALTER TABLE weekly_sites ADD COLUMN IF NOT EXISTS days INTEGER NOT NULL DEFAULT 7
+                    CHECK (days IN (1, 7));
+                ALTER TABLE weekly_sites ADD COLUMN IF NOT EXISTS reserved_until TIMESTAMPTZ;
+                ALTER TABLE weekly_sites ADD COLUMN IF NOT EXISTS automatic BOOLEAN NOT NULL DEFAULT TRUE;
+                ALTER TABLE weekly_sites ADD COLUMN IF NOT EXISTS manual_refresh BOOLEAN NOT NULL DEFAULT FALSE;
+                CREATE TABLE IF NOT EXISTS offer_preferences (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    settings JSONB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS favorite_offers (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    identity_key TEXT NOT NULL,
+                    offer JSONB NOT NULL,
+                    UNIQUE(user_id, identity_key)
                 );
                 CREATE TABLE IF NOT EXISTS member_cvs (
                     id SERIAL PRIMARY KEY,
@@ -103,7 +141,78 @@ def password_problem(password: str) -> str:
 
 
 def _public_user(row: dict, token: str) -> dict:
-    return {"name": row["name"], "email": row["email"], "token": token}
+    return {"name": row["name"], "email": row["email"], "role": row["role"], "token": token}
+
+
+def create_admin(name: str, email: str, password: str) -> None:
+    name = name.strip()
+    email = email.strip().lower()
+    if not name or not email:
+        raise AccountError("Le nom et l'e-mail sont nécessaires.")
+    problem = password_problem(password)
+    if problem:
+        raise AccountError(problem)
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO users (name, email, password_hash, role)
+            VALUES (%s, %s, %s, 'admin') ON CONFLICT (email) DO NOTHING
+            """,
+            (name, email, _hash_password(password)),
+        )
+        if not cur.rowcount:
+            raise AccountError("Cet e-mail est déjà utilisé. Choisissez une adresse dédiée à l'administration.")
+
+
+def list_candidates() -> list[dict]:
+    with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT id, name, email, role FROM users
+            WHERE role = 'candidate'
+            ORDER BY lower(name), id
+            """
+        )
+        return cur.fetchall()
+
+
+def save_candidate(name: str, email: str, role: str, *, user_id: int | None = None,
+                   password: str | None = None) -> dict | None:
+    if role != "candidate":
+        raise AccountError("Rôle candidat invalide.")
+    email = email.strip().lower()
+    profile = json.dumps({"name": name, "email": email})
+    try:
+        with connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+            if user_id is None:
+                problem = password_problem(password or "")
+                if problem:
+                    raise AccountError(problem)
+                cur.execute(
+                    """INSERT INTO users (name, email, role, profile_json, password_hash)
+                       VALUES (%s, %s, %s, %s, %s) RETURNING id, name, email, role""",
+                    (name, email, role, profile, _hash_password(password)),
+                )
+            else:
+                cur.execute(
+                    """UPDATE users SET name = %s, email = %s, role = %s,
+                       profile_json = (profile_json::jsonb || %s::jsonb)::text
+                       WHERE id = %s AND role = 'candidate'
+                       RETURNING id, name, email, role""",
+                    (name, email, role, profile, user_id),
+                )
+            return cur.fetchone()
+    except UniqueViolation as exc:
+        raise AccountError("Cet e-mail est déjà utilisé.") from exc
+
+
+def delete_candidate(user_id: int) -> bool:
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            "DELETE FROM users WHERE id = %s AND role = 'candidate'",
+            (user_id,),
+        )
+        return cur.rowcount == 1
 
 
 def register(
@@ -124,15 +233,17 @@ def register(
     with connect() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, name, email, password_hash FROM users WHERE email = %s",
+                "SELECT id, name, email, password_hash, role FROM users WHERE email = %s",
                 (clean_email,),
             )
             existing = cur.fetchone()
             if existing:
+                if existing["role"] == "admin":
+                    raise AccountError("Cet e-mail est déjà inscrit. Utilisez la page de connexion.")
                 if not _password_ok(password, existing["password_hash"]):
                     raise AccountError("Cet e-mail est déjà inscrit. Connectez-vous avec le mot de passe de ce compte.")
                 cur.execute("UPDATE users SET name = %s WHERE id = %s", (clean_name, existing["id"]))
-                user = {"id": existing["id"], "name": clean_name, "email": existing["email"]}
+                user = {**existing, "name": clean_name}
                 token = secrets.token_urlsafe(32)
                 cur.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
                 stored = _claim_cv(cur, user["id"], cv, deposit_id)
@@ -144,7 +255,7 @@ def register(
                 """
                 INSERT INTO users (name, email, password_hash, profile_json)
                 VALUES (%s, %s, %s, %s)
-                RETURNING id, name, email
+                RETURNING id, name, email, role
                 """,
                 (clean_name, clean_email, _hash_password(password), json.dumps(profile or {}, ensure_ascii=False)),
             )
@@ -162,20 +273,20 @@ def login(email: str, password: str, deposit_id: str | None = None) -> dict:
     clean_email = (email or "").strip().lower()
     with connect() as conn:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("SELECT id, name, email, password_hash FROM users WHERE email = %s", (clean_email,))
+            cur.execute("SELECT id, name, email, password_hash, role FROM users WHERE email = %s", (clean_email,))
             user = cur.fetchone()
             if user is None or not _password_ok(password or "", user["password_hash"]):
                 raise AccountError("E-mail ou mot de passe incorrect.")
             token = secrets.token_urlsafe(32)
             cur.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
-            stored = _claim_cv(cur, user["id"], None, deposit_id)
+            stored = user["role"] != "admin" and _claim_cv(cur, user["id"], None, deposit_id)
         conn.commit()
     if stored:
         refresh_profile_from_cv(user["id"])
     return _public_user(user, token)
 
 
-def user_id_from_header(authorization: str | None) -> int | None:
+def user_from_header(authorization: str | None) -> dict | None:
     if not authorization:
         return None
     parts = authorization.split(" ", 1)
@@ -185,10 +296,20 @@ def user_id_from_header(authorization: str | None) -> int | None:
     if not token:
         return None
     with connect() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT user_id FROM sessions WHERE token = %s", (token,))
-            row = cur.fetchone()
-    return int(row[0]) if row else None
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT users.id, users.name, users.email, users.role
+                FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token = %s
+                """,
+                (token,),
+            )
+            return cur.fetchone()
+
+
+def user_id_from_header(authorization: str | None) -> int | None:
+    user = user_from_header(authorization)
+    return user["id"] if user and user["role"] != "admin" else None
 
 
 def hold_cv(cv: dict) -> str:

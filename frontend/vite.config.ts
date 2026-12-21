@@ -14,6 +14,8 @@ export default defineConfig({
       "/offers": { target: "http://127.0.0.1:8000", timeout: 600000, proxyTimeout: 600000 },
       "/profile": "http://127.0.0.1:8000",
       "/auth": "http://127.0.0.1:8000",
+      "/api/admin": "http://127.0.0.1:8000",
+      "/rag": { target: "http://127.0.0.1:8000", timeout: 360000, proxyTimeout: 360000 },
     },
   },
 });

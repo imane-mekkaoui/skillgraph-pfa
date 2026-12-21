@@ -16,11 +16,19 @@ psycopg2-binary>=2.9
 # Lecture des CV
 pdfplumber>=0.11
 pymupdf>=1.24
+winrt-Windows.Media.Ocr; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging; sys_platform == "win32"
+winrt-Windows.Storage.Streams; sys_platform == "win32"
+winrt-Windows.Globalization; sys_platform == "win32"
+winrt-Windows.Foundation; sys_platform == "win32"
+winrt-Windows.Foundation.Collections; sys_platform == "win32"
 
 # Calcul et machine learning
 numpy>=2.0
 pandas>=2.2
 scikit-learn>=1.5
+lightgbm==4.6.0
+psutil>=5.9
 joblib>=1.4
 sentence-transformers>=3.0
 torch>=2.2

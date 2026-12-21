@@ -1219,6 +1219,7 @@ def train_scraped_jobs(
         "model": str(JOB_MODEL_PATH),
     }
     summary_path = OUTPUT_DIR / "job_training_summary.json"
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     logger.info("Validation offres (test), top 5 même catégorie : %s", summary["validation_top5_same_category"])
     return summary

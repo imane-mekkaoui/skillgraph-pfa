@@ -1,16 +1,17 @@
+import { FavoriteButton } from "../components/Favorites";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowLeft, ExternalLink, MapPin } from "lucide-react";
-import { CompanyLogo, SELECTED_OFFER_KEY, siteName, type JobOffer } from "../components/JobCard";
+import { ArrowLeft, MapPin } from "lucide-react";
+import { CompanyLogo, selectedOfferKey, OfferSources, type JobOffer } from "../components/JobCard";
 import { JobDescription } from "../components/JobDescription";
 import { MemberNav } from "../components/MemberNav";
 
 function selectedOffer(state: unknown): JobOffer | null {
   const fromState = (state as { offer?: JobOffer } | null)?.offer;
-  if (fromState) {
+  if (fromState && (state as { owner?: string }).owner === selectedOfferKey()) {
     return fromState;
   }
   try {
-    const saved = sessionStorage.getItem(SELECTED_OFFER_KEY);
+    const saved = sessionStorage.getItem(selectedOfferKey());
     return saved ? (JSON.parse(saved) as JobOffer) : null;
   } catch {
     return null;
@@ -29,14 +30,16 @@ function Line({ label, value, empty }: { label: string; value: string; empty: st
 export default function OfferDetail() {
   const location = useLocation();
   const offer = selectedOffer(location.state);
+  const origin = location.state?.from;
+  const from = origin === "/favoris" || origin === "/accueil" || origin === "/offres?vue=toutes" ? origin : "/offres";
 
   return (
     <div className="min-h-screen bg-[#fbfaff]">
       <MemberNav />
       <main className="mx-auto max-w-4xl px-5 py-10">
-        <Link to="/offres" className="inline-flex items-center gap-2 text-sm font-semibold text-brand">
+        <Link to={from} className="inline-flex items-center gap-2 text-sm font-semibold text-brand">
           <ArrowLeft size={16} />
-          Retour aux offres
+          {from === "/favoris" ? "Retour aux favoris" : from === "/accueil" ? "Retour à l’accueil" : "Retour aux offres"}
         </Link>
 
         {!offer ? (
@@ -48,12 +51,10 @@ export default function OfferDetail() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h1 className="text-2xl font-semibold tracking-tight">{offer.title}</h1>
-                  <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
-                    {offer.match}% Match
-                  </span>
+                  <FavoriteButton offer={offer} />
                 </div>
                 <p className="mt-1 text-slate-500">{offer.company}</p>
-                {siteName(offer.url) ? <p className="mt-1 text-xs text-slate-400">Source : {siteName(offer.url)}</p> : null}
+                {offer.match != null && <p className="text-sm font-semibold text-emerald-700">{offer.match} % compatible</p>}
               </div>
             </div>
 
@@ -90,19 +91,7 @@ export default function OfferDetail() {
             </section>
 
             <div className="mt-8">
-              {offer.url ? (
-                <a
-                  href={offer.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white"
-                >
-                  Voir l'annonce{siteName(offer.url) ? ` sur ${siteName(offer.url)}` : ""}
-                  <ExternalLink size={16} />
-                </a>
-              ) : (
-                <p className="text-sm text-slate-500">Lien de l'annonce non disponible.</p>
-              )}
+              {offer.url ? <><h2 className="mb-2 font-semibold">Consulter l’annonce et postuler</h2><OfferSources offer={offer} /></> : null}
             </div>
           </article>
         )}

@@ -4,6 +4,8 @@ Plateforme d’aide à l’orientation : extraire les compétences d’un CV, le
 
 Projet de fin d’année EMSI 2026–2027. Cahier des charges : `pfa_cahier_de_charge.pdf`.
 
+Le classement des métiers combine désormais une recherche sur 939 fiches et un reclassement LightGBM. Consulter [le guide de reproduction](README_RECOMMANDATION.md) et [le guide V3](README_RECOMMANDATION_V3.md).
+
 ---
 
 ## Objectif
@@ -26,17 +28,34 @@ Le classement est **explicable** : score, compétences communes, compétences ma
 | Données O\*NET | Nettoyage, consolidation, schéma PostgreSQL, Docker |
 | Extraction CV | Texte, email, téléphone, sections, plusieurs domaines (IT, santé, droit, BTP, etc.) |
 | NLP | Nettoyage, lexique d’alias, mapping O\*NET, NER spaCy (anglais + français) |
-| ML | 7 méthodes comparées — **meilleure : Sentence Transformers** (nDCG@10 = 0,693) |
-| Évaluation | Precision@5, Precision@10, Recall@10, nDCG@10, MRR |
+| ML | Recherche hybride puis LambdaRank sur 939 métiers, comparaison sur 396 et 497 CV |
+| Évaluation | Précision, rappel, taux de succès, nDCG, MRR, MAP, diversité, mémoire et latence |
 | Scraping | Scripts de collecte d’offres (utilisés pour **classer** les annonces, pas pour entraîner) |
+| Assistant RAG local | Recherche dans O*NET et le catalogue d’offres, explication du classement ML et réponses avec des sources, générées par Qwen via Ollama |
 
 **Hors périmètre pour l’instant**
 
 - Neo4j / Knowledge Graph (choix d’équipe)
-- Interface web (reportée)
-- Assistant RAG
+
 
 Suivi détaillé : `checklist.md`.
+
+## Espaces et rôles
+
+| Rôle | Fonctionnalités |
+|---|---|
+| Candidat | Profil, CV, recommandations, assistant IA, préférences, favoris, import et suivi des offres |
+| Administrateur | Création, recherche, modification du nom et de l’e-mail, suppression des candidats depuis `/admin` |
+
+Les anciens comptes simples et avancés deviennent candidats au démarrage.
+
+Pour créer le premier administrateur, démarrez PostgreSQL puis lancez cette commande depuis la racine du projet, avec une adresse dédiée. Le mot de passe est saisi dans le terminal.
+
+```sh
+python -m scripts.create_admin --name "Administration" --email "admin@example.com"
+```
+
+Connectez-vous avec ce compte sur la page de connexion habituelle. L’application ouvre directement l’espace d’administration.
 
 ---
 
@@ -49,7 +68,7 @@ O*NET ────────────────────────�
                                       │
 Offres scrapées ─────────────────────► ML offres  ──► classement des offres
                                       │
-                                      └── même moteur, pas de réentraînement
+                                      └── modèles préchargés
 ```
 
 PostgreSQL stocke le référentiel. Les résultats de matching sont dans `matching/output/`.
@@ -58,12 +77,11 @@ PostgreSQL stocke le référentiel. Les résultats de matching sont dans `matchi
 
 ## Architecture du module ML (deux parties)
 
-Le ML n’est **pas** deux algorithmes différents. C’est **un moteur**, deux usages.
+Les deux classements partagent le traitement du CV et l’encodeur MiniLM. Ils disposent chacun de leur propre modèle supervisé.
 
 ### 1. Partie métiers (O\*NET)
 
-- **Entrées d’entraînement / calibration :** dataset O\*NET + CV + annotations (`ml/annotations.json` : ce CV va avec ce métier, oui/non).
-- **Sortie :** liste de métiers classés.
+Le nouveau modèle apprend sur les CV de développement et la correspondance historique de `ml/resume_categories.json`. Il recherche les 100 premières fiches parmi 939 puis les reclasse avec LambdaRank. Le candidat peut consulter les correspondances et la fiche O\*NET. Le fichier `ml/annotations.json` concerne l’expérience initiale sur huit exemples.
 
 ### 2. Partie offres (scraping)
 
@@ -71,11 +89,25 @@ Le ML n’est **pas** deux algorithmes différents. C’est **un moteur**, deux 
 - On **réutilise** les mêmes scores (Jaccard, TF-IDF, embeddings) sur de vraies annonces.
 - **Sortie :** liste d’offres classées.
 
+Dans **Mes offres**, « Pour vous » reprend les préférences enregistrées et affiche jusqu’à 30 recommandations avec un CV. « Toutes les offres » ouvre le catalogue complet, les collectes et les imports. Les filtres de recherche sont temporaires. Une même annonce peut regrouper plusieurs liens pour postuler.
+
+**Mes préférences** permet de sélectionner jusqu’à 8 sites parmi 11, plusieurs lieux, contrats et modes de travail. Le candidat peut choisir une collecte quotidienne, hebdomadaire ou manuelle. L’API doit rester active pour les collectes planifiées. « Actualiser mes offres » recharge le catalogue et lance la collecte des sites sélectionnés avec le CV du profil.
+
+Les préférences et les favoris sont enregistrés par compte dans PostgreSQL. Un favori conserve le contenu et le score au moment de l’ajout. Les analyses ponctuelles par lien restent dans le navigateur et sont séparées du suivi automatique.
+
 ---
 
 ## Évaluation (cahier §4)
 
-### Protocole
+### Comparaison contrôlée du moteur actuel
+
+Sur 396 CV réservés, le rappel à dix atteint 56,57 % avec LambdaRank et 48,74 % avec la forêt réentraînée sur les mêmes profils. La référence reste un code unique déduit de la catégorie. Voir [la procédure de reproduction](README_RECOMMANDATION.md).
+
+### Évaluation sur 497 CV
+
+La comparaison couvre 24 catégories professionnelles. Deux modèles supervisés sont entraînés sur 1 984 autres profils. La référence est déduite de la catégorie du CV.
+
+### Expérience initiale sur huit CV fictifs
 
 8 CV de test, **1 métier O\*NET « or »** par CV (`ml/annotations.json`). On classe environ 939 métiers, puis on mesure si le métier or apparaît en haut de la liste.
 
@@ -94,7 +126,7 @@ Tests : `python -m pytest tests/test_metrics.py`.
 
 Precision@k est **volontairement basse** : un seul métier annoté. Pour comparer les méthodes, **nDCG@10** et **MRR** sont les plus parlants.
 
-### Tableau d’évaluation — métiers O\*NET
+### Tableau d’évaluation initiale sur huit CV fictifs — métiers O\*NET
 
 | Méthode | Description | P@5 | P@10 | R@10 | nDCG@10 | MRR |
 |---|---|---|---|---|---|---|
@@ -106,10 +138,10 @@ Precision@k est **volontairement basse** : un seul métier annoté. Pour compare
 | Jaccard | Recouvrement des ensembles de compétences | 0,075 | 0,038 | 0,375 | 0,299 | 0,281 |
 | K-Means (18 clusters) | Groupes de métiers proches | 0,050 | 0,025 | 0,250 | 0,232 | 0,156 |
 
-**Meilleure méthode : Sentence Transformers** — 1ʳᵉ sur toutes les métriques.
+Sur ces huit exemples, Sentence Transformers arrive en tête des cinq métriques.
 
 - Recall@10 = 0,875 : le bon métier est dans le top 10 pour **7 CV sur 8**.
-- MRR = 0,617 : en moyenne, le métier or est autour du **2ᵉ rang**.
+- MRR = 0,617 : moyenne des inverses des rangs du métier de référence.
 - Pourquoi elle gagne : Jaccard et TF-IDF exigent des mots proches. L’embedding relie par exemple *IFRS / accounting* et *Accountants and Auditors*.
 
 Classement (nDCG@10) : Sentence Transformers > Random Forest > TF-IDF > hybride > logistique > Jaccard > K-Means.
@@ -182,11 +214,11 @@ Le ML compare ensuite cet ensemble au métier *Accountants and Auditors* et aux 
 ## Limites (à dire clairement)
 
 - Un seul métier annoté par CV : Precision@k sous-estime la qualité si d’autres métiers proches sont aussi pertinents.
-- LogReg / Random Forest : 8 CV, leave-one-out, expérience exploratoire.
+- La validation élargie associe une seule profession à chaque catégorie, parfois très générale.
 - Un score de similarité n’est pas une probabilité d’embauche.
-- CV fictifs ; O\*NET décrit surtout le marché américain.
+- O\*NET décrit surtout le marché américain.
 - Les offres scrapées ne servent pas à l’apprentissage actuel.
-- Pas de RAG. L’application web (API + interface) est en cours.
+- L’assistant s’appuie sur le référentiel et les offres indexées dans le catalogue du serveur. Les résultats dépendent de cette couverture.
 
 ---
 
@@ -194,7 +226,6 @@ Le ML compare ensuite cet ensemble au métier *Accountants and Auditors* et aux 
 
 1. Stabiliser l’application web (comptes, CV, classement, offres)  
 2. Élargir la lecture des sites d’offres (navigateur, Firecrawl)  
-3. Assistant RAG selon l’avancement
 
 ---
 
@@ -210,11 +241,12 @@ Cette partie explique comment récupérer le projet et le faire tourner sur sa m
 | Données O\*NET nettoyées et consolidées | `dataset_projetPFA/` : données brutes (110 Mo, dont `Resume.csv`) |
 | Modèles entraînés (`matching/models/*.joblib`) | `cv_processing/input/` et `output/` : CV réels et textes extraits |
 | Catalogue d’offres (`scraping/output/jobs_all.json`) | `venv/`, `frontend/node_modules/` : recréés localement |
-| `.env.example` (noms des variables, sans valeurs) | Journaux, caches, fichiers `__pycache__` |
+| `.env.example` (valeurs de développement, clés API vides) | Journaux, caches, fichiers `__pycache__` |
+| Scripts d’évaluation et notebooks | Rapports, sources LaTeX, archives de livraison et résultats générés dans `matching/output/` |
 
 Si tu as besoin des données brutes, télécharge-les toi-même :
 - O\*NET (référentiel des métiers et compétences) : onetcenter.org, base de données au format texte.
-- Resume.csv (jeu de CV) : même source que celle utilisée au départ par l’équipe (à demander à l’équipe).
+- Resume.csv (jeu de CV) : [Resume Dataset](https://www.kaggle.com/datasets/snehaanbhawal/resume-dataset), fichier `Resume/Resume.csv` à placer dans `dataset_projetPFA/`.
 
 ### 2. Prérequis
 
@@ -243,17 +275,19 @@ cd ..
 ### 4. Configuration
 
 ```powershell
-copy .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
 Puis ouvre `.env` et remplis les valeurs. Demande les clés API à l’équipe par un canal privé (jamais par GitHub, ni par capture d’écran).
+
+L’API et les tests de comptes utilisent PostgreSQL. Si une autre instance occupe déjà le port 5432, choisis un port libre, par exemple `POSTGRES_PORT=5433`, dans `.env` avant de démarrer Docker Compose. Le service et les tests utiliseront alors le même port local.
 
 ### 5. Lancer le projet
 
 Dans trois terminaux séparés :
 
 ```powershell
-# 1. Base de données (optionnel si tu n’utilises que le classement)
+# 1. Base de données de l’application
 docker-compose up -d
 
 # 2. API (depuis la racine ; le démarrage prend 5 à 6 minutes la première fois)
@@ -265,6 +299,27 @@ npm run dev
 ```
 
 Puis ouvre http://localhost:5173/. Vérifie que l’API répond : http://127.0.0.1:8000/health doit afficher `"ready": true`.
+
+### Assistant IA local avec Ollama
+
+Le chatbot génère ses réponses sur la machine qui héberge SkillGraph, sans API externe ni clé API. Démarre Ollama sur la même machine que FastAPI. Si le modèle n’apparaît pas dans `ollama list`, télécharge-le une première fois.
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+Dans le fichier `.env` à la racine du projet, utilise cette configuration, puis démarre ou redémarre FastAPI.
+
+```dotenv
+RAG_PROVIDER=ollama
+OLLAMA_MODEL=qwen2.5:3b
+```
+
+Connecte-toi avec un compte **candidat** et ouvre **Assistant IA**. Tu peux demander quels métiers correspondent à ton profil, quelles compétences te manquent pour un métier ou quelles compétences reviennent le plus souvent dans le catalogue.
+
+Le chat répond aussi aux questions générales et aux demandes de rédaction. Les réponses sur les données de SkillGraph s’appuient sur les sources disponibles et affichent leurs références.
+
+Le moteur de classement utilise Sentence Transformers (`all-MiniLM-L6-v2`) pour mesurer la similarité sémantique entre les CV et les métiers ou les offres. Pour répondre à une question, `POST /rag/chat` sélectionne les passages pertinents avec TF-IDF et récupère les résultats de classement utiles au profil. FastAPI transmet ce contexte à Ollama via HTTP sur la boucle locale (`127.0.0.1:11434`). Qwen génère la réponse à partir des passages et des résultats fournis. Le texte intégral du CV sert au moteur de classement local. Les références affichent un extrait et un lien lorsqu’il est disponible.
 
 ### 6. Tests
 

@@ -5,50 +5,19 @@ import { Briefcase, Star } from "lucide-react";
 import { authHeaders } from "../auth";
 import { CareerCard } from "../components/CareerCard";
 import { HeroIllustration } from "../components/HeroIllustration";
-import { JobCard, type JobOffer } from "../components/JobCard";
+import { groupJobs, percent, toOffer, type ApiJob } from "../offers";
+import { JobCard } from "../components/JobCard";
 import { MemberNav, displayName } from "../components/MemberNav";
 import { SearchBar } from "../components/SearchBar";
 
-type ApiOccupation = { title: string; score: number | null };
-type ApiJob = {
+type ApiOccupation = {
   title: string;
-  company: string;
-  location: string;
-  url?: string;
-  logo?: string;
-  published?: string;
-  workplace?: string;
-  contract?: string;
-  salary?: string;
-  description?: string;
   score: number | null;
+  explanation?: string;
+  onet_url?: string;
   common_skills?: string[];
+  missing_skills?: string[];
 };
-
-function percent(score: number | null) {
-  return Math.round(Math.min(1, Math.max(0, Number(score) || 0)) * 100);
-}
-
-function toOffer(job: ApiJob): JobOffer {
-  const company = job.company || "Entreprise non indiquée";
-  return {
-    title: job.title,
-    company,
-    place: job.location || "Lieu non indiqué",
-    workplace: job.workplace || "",
-    contract: job.contract || "",
-    published: job.published || "",
-    salary: job.salary || "",
-    description: job.description || "",
-    match: percent(job.score),
-    skills: job.common_skills || [],
-    mark: company.slice(0, 1).toUpperCase(),
-    color: "bg-brand text-white",
-    url: job.url || "",
-    logo: job.logo || "",
-  };
-}
-
 export default function Dashboard() {
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState("");
@@ -56,7 +25,6 @@ export default function Dashboard() {
   const [offers, setOffers] = useState<ApiJob[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [moreCareers, setMoreCareers] = useState(false);
   // CV qui a servi au classement ; "external" = CV à part, à la place de celui du profil.
   const [usedCv, setUsedCv] = useState<{ filename: string; external: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,7 +42,7 @@ export default function Dashboard() {
         }
         setReady(Boolean(payload.ready));
         setOccupations(payload.occupations || []);
-        setOffers(payload.jobs || []);
+        setOffers(groupJobs(payload.jobs || []));
         setUsedCv(payload.cv || null);
       })
       .catch((err: Error) => setError(err.message))
@@ -156,7 +124,7 @@ export default function Dashboard() {
     () => occupations.filter((item) => !needle || item.title.toLowerCase().includes(needle)),
     [occupations, needle],
   );
-  const visibleCareers = moreCareers ? careers : careers.slice(0, 3);
+  const visibleCareers = careers.slice(0, 3);
 
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_82%_12%,#f3edff_0,transparent_32%),linear-gradient(#fbfaff,#fff)]">
@@ -194,11 +162,7 @@ export default function Dashboard() {
               <Star size={18} className="text-amber-400" />
               Métiers recommandés pour vous
             </h2>
-            {careers.length > 3 ? (
-              <button type="button" className="text-sm font-medium text-brand" onClick={() => setMoreCareers((value) => !value)}>
-                {moreCareers ? "Voir moins" : "Voir plus →"}
-              </button>
-            ) : null}
+            <Link to="/metiers" className="text-sm font-medium text-brand">Tous les métiers →</Link>
           </div>
           {!loading && !ready && !error ? (
             <div className="mb-4">
@@ -216,7 +180,7 @@ export default function Dashboard() {
                   <div key={`career-skel-${slot}`} className="h-28 animate-pulse rounded-2xl bg-white/80 shadow-[0_8px_24px_rgba(55,35,110,0.04)]" />
                 ))
               : visibleCareers.map((career) => (
-                  <CareerCard key={career.title} title={career.title} match={percent(career.score)} />
+                  <CareerCard key={career.title} {...career} match={percent(career.score)} />
                 ))}
           </div>
           {ready && careers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Aucun métier pour cette recherche.</p> : null}
@@ -227,7 +191,7 @@ export default function Dashboard() {
               <Briefcase size={18} className="text-brand" />
               Offres recommandées pour vous
             </h2>
-            <Link to="/offres" className="text-sm font-medium text-brand">
+            <Link to="/offres?vue=toutes" className="text-sm font-medium text-brand">
               Voir toutes les offres →
             </Link>
           </div>
@@ -237,7 +201,7 @@ export default function Dashboard() {
                   <div key={`offer-skel-${slot}`} className="h-40 animate-pulse rounded-2xl bg-white/80 shadow-[0_8px_24px_rgba(55,35,110,0.04)]" />
                 ))
               : offers.slice(0, 3).map((offer) => (
-                  <JobCard key={`${offer.title}-${offer.company}`} offer={toOffer(offer)} />
+                  <JobCard key={offer.url || offer.title + offer.company + offer.location} offer={toOffer(offer)} />
                 ))}
           </div>
           {ready && offers.length === 0 ? <p className="mt-3 text-sm text-slate-500">Aucune offre pour le moment.</p> : null}

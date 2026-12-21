@@ -1,8 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, MapPin } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowRight, ExternalLink } from "lucide-react";
 
-export const SELECTED_OFFER_KEY = "jobmatch-offer";
+import { currentSession } from "../auth";
+import { FavoriteButton } from "./Favorites";
+import { urlKey } from "../offers";
+
+export const selectedOfferKey = () => "jobmatch-offer:" + currentSession()?.email;
 
 export type JobOffer = {
   title: string;
@@ -13,19 +17,18 @@ export type JobOffer = {
   published: string;
   salary: string;
   description?: string;
-  match: number;
+  match: number | null;
+  sources?: string[];
   skills: string[];
-  mark: string;
-  color: string;
   url?: string;
   logo?: string;
 };
 
 export function siteName(url?: string) {
-  const host = (url || "").toLowerCase();
-  if (!host) {
-    return "";
-  }
+  if (!urlKey(url)) return "";
+  const host = new URL(url!).hostname.replace(/^www\./, "");
+  if (host === "ma.linkedin.com") return "LinkedIn Maroc";
+  if (host === "fr.linkedin.com") return "LinkedIn France";
   if (host.includes("linkedin")) return "LinkedIn";
   if (host.includes("indeed")) return "Indeed";
   if (host.includes("glassdoor")) return "Glassdoor";
@@ -40,11 +43,7 @@ export function siteName(url?: string) {
   if (host.includes("reed.co.uk")) return "Reed";
   if (host.includes("remotive")) return "Remotive";
   if (host.includes("arbeitnow")) return "Arbeitnow";
-  try {
-    return new URL(url || "").hostname.replace(/^www\./, "");
-  } catch {
-    return "";
-  }
+  return host;
 }
 
 export function CompanyLogo({ offer }: { offer: JobOffer }) {
@@ -59,54 +58,48 @@ export function CompanyLogo({ offer }: { offer: JobOffer }) {
       />
     );
   }
-  return <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-sm font-bold ${offer.color}`}>{offer.mark}</span>;
+  return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-sm font-bold text-brand">{offer.company.slice(0, 1).toUpperCase()}</span>;
+}
+
+export function OfferSources({ offer }: { offer: JobOffer }) {
+  const links = (offer.sources?.length ? offer.sources : [offer.url || ""]).filter(urlKey);
+  return (
+    <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+      {links.map(url => (
+        <a key={url} href={url} target="_blank" rel="noreferrer" title={url}
+          className="inline-flex max-w-full items-center gap-1 break-all hover:text-brand hover:underline">
+          {siteName(url)} <ExternalLink size={12} className="shrink-0" />
+        </a>
+      ))}
+    </div>
+  );
 }
 
 export function JobCard({ offer }: { offer: JobOffer }) {
-  const [saved, setSaved] = useState(false);
+  const location = useLocation();
   return (
-    <article className="rounded-2xl border border-slate-100 bg-white p-4 shadow-[0_8px_24px_rgba(55,35,110,0.04)]">
+    <article className="flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm [overflow-wrap:anywhere]">
       <div className="flex items-start gap-3">
         <CompanyLogo offer={offer} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="font-semibold">{offer.title}</h3>
-            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">{offer.match}% Match</span>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">{offer.company}</p>
-          {siteName(offer.url) ? <p className="mt-1 text-xs text-slate-400">Source : {siteName(offer.url)}</p> : null}
-          <p className="mt-2 flex items-center gap-1 text-xs text-slate-600">
-            <MapPin size={12} />
-            Localisation : {offer.place}
-          </p>
-          <p className="mt-1 text-xs text-slate-600">Mode : {offer.workplace || "Non indiqué"}</p>
-          <p className="mt-1 text-xs text-slate-600">Contrat : {offer.contract || "Non indiqué"}</p>
-          <p className="mt-1 text-xs text-slate-600">Date de publication : {offer.published || "Non indiquée"}</p>
-          <p className="mt-1 text-xs text-slate-600">Salaire : {offer.salary || "Non indiqué"}</p>
+          <h3 className="font-semibold">{offer.title}</h3>
+          <p className="mt-1 text-sm text-slate-500">{offer.company} · {offer.place}</p>
         </div>
+        <FavoriteButton offer={offer} />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <ul className="flex flex-wrap gap-1.5">
-          {offer.skills.map((skill) => (
-            <li key={skill} className="rounded-full bg-slate-50 px-2 py-0.5 text-xs text-slate-500">
-              {skill}
-            </li>
-          ))}
-        </ul>
-        <div className="flex shrink-0 items-center gap-3">
-          <button type="button" className="text-xs font-semibold text-brand" onClick={() => setSaved((value) => !value)}>
-            {saved ? "Retirer des favoris" : "Ajouter aux favoris"}
-          </button>
-          <Link
-            to="/offres/detail"
-            state={{ offer }}
-            onClick={() => sessionStorage.setItem(SELECTED_OFFER_KEY, JSON.stringify(offer))}
-            aria-label={`Voir le détail de l'offre ${offer.title}`}
-            className="text-brand"
-          >
-            <ArrowRight size={18} />
-          </Link>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+        {offer.match != null && <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">{offer.match} % compatible</span>}
+        {[offer.contract, offer.workplace, offer.salary, offer.published].filter(Boolean).join(" · ")}
+      </div>
+      {!!offer.skills.length && <p className="text-xs text-slate-500">{offer.skills.slice(0, 4).join(" · ")}</p>}
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <OfferSources offer={offer} />
+        <Link to="/offres/detail" state={{ offer, owner: selectedOfferKey(), from: location.pathname + location.search }}
+          onClick={() => sessionStorage.setItem(selectedOfferKey(), JSON.stringify(offer))}
+          aria-label={"Voir le détail de l’offre " + offer.title}
+          className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand">
+          Détails <ArrowRight size={16} />
+        </Link>
       </div>
     </article>
   );

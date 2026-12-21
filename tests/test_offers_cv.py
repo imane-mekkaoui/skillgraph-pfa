@@ -96,7 +96,7 @@ def test_rescore_uses_the_profile_cv_and_keeps_the_offer_facts(monkeypatch):
             return super().match_jobs(cv, top_jobs)
 
     engine = RecordingEngine()
-    monkeypatch.setattr(api_app, "_member_id", lambda authorization: 7)
+    monkeypatch.setattr(api_app, "user_from_header", lambda authorization: {"id": 7, "role": "candidate"})
     monkeypatch.setattr(api_app, "latest_cv", lambda user_id: {"filename": "profil.pdf"})
     monkeypatch.setattr(api_app, "active_cv", lambda user_id: {"filename": "cv_ami.pdf"})
 
@@ -126,7 +126,7 @@ def test_rescore_uses_the_profile_cv_and_keeps_the_offer_facts(monkeypatch):
 
 
 def test_rescore_needs_a_signed_in_member(monkeypatch):
-    monkeypatch.setattr(api_app, "_member_id", lambda authorization: None)
+    monkeypatch.setattr(api_app, "user_from_header", lambda authorization: None)
     api_app.app.state.skip_load = True
     with TestClient(api_app.app) as client:
         assert client.post("/offers/rescore", json={"jobs": []}).status_code == 401
