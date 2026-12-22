@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { authHeaders } from "../auth";
-import type { ApiJob } from "../offers";
-import { offerSite } from "./OfferFilters";
+import { offerSite, type ApiJob } from "../offers";
 
 export type Preferences = {
   sites: string[];

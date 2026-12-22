@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { CareerCard } from "../components/CareerCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
-import { groupJobs, percent, toOffer, urlKey, type ApiJob } from "../offers";
+import { groupJobs, offerSite, percent, savedOffersBySite, toOffer, urlKey, type ApiJob } from "../offers";
 import { useFavorites } from "../components/Favorites";
 import { PreferencesDialog, type Preferences, type WeeklySite } from "../components/PreferencesDialog";
 import { JobCard } from "../components/JobCard";
@@ -13,7 +13,6 @@ import {
   distinctSites,
   distinctValues,
   matchesFilters,
-  offerSite,
   type OfferFilterState,
 } from "../components/OfferFilters";
 import { authHeaders, currentSession } from "../auth";
@@ -170,11 +169,14 @@ export function OffersPage() {
     return ready ? merged : merged.map(job => ({ ...job, score: null, common_skills: [] }));
   }, [offers, weekly, imported, ready]);
   const importsByUrl = useMemo(() => new Set(imported.map(job => urlKey(job.url)).filter(Boolean)), [imported]);
-  const visible = useMemo(() => {
+  const { sections, savedCount, visible } = useMemo(() => {
     const matches = all.filter(job => (!onlyImports || job.sources?.some(url => importsByUrl.has(urlKey(url))))
       && (!personal || !ready || (job.percentile ?? 100) >= 50) && matchesFilters(job, filters));
-    return personal && ready ? matches.slice(0, 30) : matches;
-  }, [all, filters, personal, ready, onlyImports, importsByUrl]);
+    const failed = onlyImports ? [] : weekly.filter(site => site.failed && !site.pending
+      && (!filters.sites.length || filters.sites.includes(offerSite(site.url))));
+    const { sections, remaining, savedCount } = savedOffersBySite(matches, failed.map(site => site.url), personal);
+    return { sections, savedCount, visible: personal && ready ? remaining.slice(0, 30) : remaining };
+  }, [all, filters, personal, ready, onlyImports, importsByUrl, weekly]);
 
   useEffect(() => {
     try {
@@ -421,7 +423,6 @@ export function OffersPage() {
         </form>
       )}
       {[prefsError, error, weeklyError, importError].filter(Boolean).map(message => <p key={message} role="alert" className="mb-3 text-sm text-red-700">{message}</p>)}
-      {!!weekly.find(site => site.failed && !site.pending) && <p className="mb-3 text-sm text-amber-800">Certains sites n’ont pas pu être actualisés. Consulte « Mes préférences » pour les identifier.</p>}
       {notice && !pending && !error && <p role="status" className="mb-2 text-sm text-slate-600">{notice}</p>}
       {(analyzing || importing) && importNote && <p role="status" className="mb-2 text-sm text-slate-600">{importNote}</p>}
       {!loading && !ready && !error && <p className="mb-4 text-sm"><Link to="/profil" className="font-semibold text-brand">Ajoute ton CV</Link> pour classer les offres par compatibilité.</p>}
@@ -429,8 +430,28 @@ export function OffersPage() {
       {prefsLoading || (loading && !all.length) ? <p role="status">Chargement des offres…</p> : <>
         <OfferFilters value={filters} onChange={next => { setFilters(next); setLimit(pageSize); }}
           contracts={distinctValues(all, "contract")} workplaces={distinctValues(all, "workplace")}
-          sites={distinctSites(all)} shown={visible.length} scored={ready} />
-        {!visible.length && !error && <p className="py-6 text-center text-slate-600">
+          sites={distinctSites(all)} shown={savedCount + visible.length} scored={ready} />
+        {sections.map(({ url, jobs }) => {
+          const name = prefs?.sources[url] || offerSite(url);
+          if (!jobs.length) return <p key={url} className="mb-3 text-sm text-slate-600">
+            {name} · Actualisation indisponible. Aucune offre enregistrée à afficher avec ces filtres.
+          </p>;
+          return <details key={url} open className="mb-6" aria-label={name}>
+            <summary className="cursor-pointer font-semibold text-slate-900">
+              {name} · {jobs.length} offre{jobs.length > 1 ? "s" : ""} enregistrée{jobs.length > 1 ? "s" : ""}
+            </summary>
+            <p className="mb-4 mt-1 text-sm text-slate-600">
+              Actualisation indisponible. {jobs.some(job => job.published)
+                ? "Les annonces datées les plus récentes apparaissent en premier."
+                : "Les dates de publication sont inconnues."}
+            </p>
+            <div className={grid}>
+              {jobs.map((job, index) => <JobCard key={job.url || index} offer={toOffer(job)} />)}
+            </div>
+          </details>;
+        })}
+        {!!savedCount && !!visible.length && <h2 className="mb-3 font-semibold">Autres offres</h2>}
+        {!savedCount && !visible.length && !error && <p className="py-6 text-center text-slate-600">
           {all.length ? "Aucune offre ne correspond à ces critères. " : "Aucune offre disponible pour le moment. "}
           {!!all.length && <button className="font-semibold text-brand" onClick={() => selectView(false)}>Voir toutes les offres</button>}
         </p>}

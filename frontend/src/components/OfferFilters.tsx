@@ -1,4 +1,4 @@
-import { plain, percent } from "../offers";
+import { jobSites, plain, percent } from "../offers";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -47,19 +47,6 @@ export function filtersAreActive(filters: OfferFilterState) {
   );
 }
 
-/** Nom de site affiché : hôte sans www (ex. welcometothejungle.com). */
-export function offerSite(url: string | undefined) {
-  if (!url) {
-    return "";
-  }
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host.startsWith("www.") ? host.slice(4) : host;
-  } catch {
-    return "";
-  }
-}
-
 export function matchesFilters(job: FilterableOffer, filters: OfferFilterState) {
   const query = plain(filters.query);
   if (query) {
@@ -76,10 +63,6 @@ export function matchesFilters(job: FilterableOffer, filters: OfferFilterState) 
   if (filters.workplaces.length && !filters.workplaces.some(value => plain(value) === plain(job.workplace))) return false;
   if (filters.sites.length && !jobSites(job).some(site => filters.sites.includes(site))) return false;
   return percent(job.score) >= filters.minMatch;
-}
-
-function jobSites(job: FilterableOffer) {
-  return [job.url, ...(job.sources || []), ...(job.origins || [])].map(offerSite).filter(Boolean);
 }
 
 export function distinctValues(jobs: FilterableOffer[], key: "contract" | "workplace") {
